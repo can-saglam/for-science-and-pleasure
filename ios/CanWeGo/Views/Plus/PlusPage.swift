@@ -25,24 +25,30 @@ struct PlusPage: View {
 
     var body: some View {
         List {
-            Section {
-                header
-            }
-            .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6))
-
-            Section {
-                comparison
-            } header: {
-                SettingsSectionHeader("Free and Plus")
-            } footer: {
-                note("One subscription covers everyone in your library.")
-            }
-            .listRowBackground(SettingsView.rowBackground)
-
             if isPlus {
+                Section {
+                    receipt
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 10, trailing: 0))
+
                 subscription
             } else {
+                Section {
+                    header
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6))
+
+                Section {
+                    comparison
+                } header: {
+                    SettingsSectionHeader("Free and Plus")
+                } footer: {
+                    note("One subscription covers everyone on your list.")
+                }
+                .listRowBackground(SettingsView.rowBackground)
+
                 checkout
             }
         }
@@ -59,11 +65,11 @@ struct PlusPage: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(isPlus ? "Plus is on" : "You\u{2019}re on Free")
+            Text("You\u{2019}re on Free")
                 .font(.displaySmallBold(28, relativeTo: .title2))
                 .foregroundStyle(AppBackground.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text(isPlus ? payer : "Plus gives your library more room, and space for two more people.")
+            Text("Plus gives your list more room, and space for two more people.")
                 .font(.footnote)
                 .foregroundStyle(AppBackground.secondaryInk)
                 .fixedSize(horizontal: false, vertical: true)
@@ -72,13 +78,77 @@ struct PlusPage: View {
         .padding(.vertical, 4)
     }
 
+    /// Plus on: what you have, printed like the pass on the main page, and
+    /// whose subscription it's on.
+    private var receipt: some View {
+        let print = ListPass.print
+        let perks: [(String, String)] = [
+            ("People on your list", "Up to 4"),
+            ("Saves per category", "No limit"),
+            ("New saves a day", "\(DailyCap.plus)"),
+        ]
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Image("Logo")
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 14 * 5.01, height: 14)
+                    .accessibilityHidden(true)
+                Spacer()
+                Text("PLUS")
+                    .font(.caption.weight(.heavy))
+                    .kerning(1.5)
+            }
+            .foregroundStyle(print.opacity(0.72))
+            Text(onFor)
+                .font(.displaySmallBold(30, relativeTo: .title))
+                .padding(.top, 12)
+                .accessibilityAddTraits(.isHeader)
+            Text(payer)
+                .font(.footnote)
+                .foregroundStyle(print.opacity(0.72))
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+            Line()
+                .stroke(print.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                .frame(height: 1)
+                .padding(.vertical, 16)
+            VStack(spacing: 8) {
+                ForEach(perks, id: \.0) { perk in
+                    HStack {
+                        Text(perk.0)
+                            .foregroundStyle(print.opacity(0.72))
+                        Spacer()
+                        Text(perk.1)
+                            .fontWeight(.semibold)
+                            .monospacedDigit()
+                    }
+                    .font(.subheadline)
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+        .padding(20)
+        .foregroundStyle(print)
+        .background(ListPass.paper, in: .rect(cornerRadius: 24, style: .continuous))
+    }
+
+    private var onFor: String {
+        switch card?.members.count ?? 1 {
+        case 1: "Plus is on"
+        case 2: "On for you both"
+        default: "On for all of you"
+        }
+    }
+
     /// Whose subscription it's on, so nobody pays twice without knowing.
     private var payer: String {
         let holders = (card?.members ?? []).filter(\.isPlus)
         let mine = plus.subscribed || Self.screenshot == "mine" || holders.contains { $0.userId == me }
         let others = holders.filter { $0.userId != me }.map(\.name)
         if mine && others.isEmpty {
-            return solo ? "On your subscription." : "On your subscription, for everyone in \(card?.name ?? "your library")."
+            return solo ? "On your subscription." : "On your subscription, for everyone on \(card?.name ?? "your list")."
         }
         if mine {
             return "You and \(ListFormatter.localizedString(byJoining: others)) both pay. One subscription is enough for everyone."
@@ -86,14 +156,14 @@ struct PlusPage: View {
         if let first = others.first, others.count == 1 {
             return "On \(first)\u{2019}s subscription. Nothing for you to pay."
         }
-        return "On your group\u{2019}s subscription. Nothing for you to pay."
+        return "On someone else\u{2019}s subscription. Nothing for you to pay."
     }
 
     // MARK: Free and Plus
 
     private var comparison: some View {
         let rows: [(String, String, String)] = [
-            ("People in a library", "2", "4"),
+            ("People on a list", "2", "4"),
             ("Saves per category", "\(CategoryCap.limit)", "No limit"),
             ("New saves a day", "\(DailyCap.free)", "\(DailyCap.plus)"),
             ("Picks, the map and reminders", "\u{2713}", "\u{2713}"),
@@ -339,6 +409,16 @@ struct PlusPage: View {
         Text(text)
             .font(.footnote)
             .foregroundStyle(AppBackground.warning)
+    }
+}
+
+/// The receipt's tear line.
+private struct Line: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return path
     }
 }
 

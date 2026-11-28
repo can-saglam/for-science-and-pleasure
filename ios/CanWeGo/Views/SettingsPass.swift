@@ -12,13 +12,19 @@ struct ListPass: View {
     /// The group page shows the people below it, so its pass is shorter.
     var compact = false
     var inviting = false
+    var hint: String? = nil
     let open: () -> Void
-    let invite: () -> Void
+    /// Nil where the page has its own way to invite: the stub just counts.
+    var invite: (() -> Void)? = nil
 
     static let stubWidth: CGFloat = 92
 
-    private var paper: Color { AppBackground.ink.mix(with: AppBackground.accent, by: 0.18) }
-    private var print: Color { AppBackground.sheet }
+    /// The pass's stock and ink, shared with anything printed to match.
+    static var paper: Color { AppBackground.ink.mix(with: AppBackground.accent, by: 0.18) }
+    static var print: Color { AppBackground.sheet }
+
+    private var paper: Color { Self.paper }
+    private var print: Color { Self.print }
     private var soft: Color { print.opacity(0.72) }
 
     private var solo: Bool { card.members.count == 1 }
@@ -44,7 +50,7 @@ struct ListPass: View {
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(accessibilityLabel)
-                    .accessibilityHint(solo ? "Shows your list" : "Shows who\u{2019}s on your list")
+                    .accessibilityHint(hint ?? (solo ? "Shows your list" : "Shows who\u{2019}s on your list"))
                 stub
                     .frame(width: Self.stubWidth)
             }
@@ -113,7 +119,7 @@ struct ListPass: View {
                 }
             }
             .accessibilityHidden(true)
-            if canInvite {
+            if canInvite, let invite {
                 Button(action: invite) {
                     ZStack {
                         Label("Invite", systemImage: "plus")

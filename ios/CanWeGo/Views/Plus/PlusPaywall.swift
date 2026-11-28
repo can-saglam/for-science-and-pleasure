@@ -238,11 +238,11 @@ struct PlusPaywall: View {
         if isCovered { return coveredLine }
         switch reason {
         case .browsing:
-            return "Can We Go? is free to use. Plus takes the caps off, for everyone in your group."
+            return "Can We Go? is free to use. Plus takes the caps off, for everyone on your list."
         case .seats:
-            return "Free groups are just for two. With Plus, four of you can share one library."
+            return "Free lists are just for two. With Plus, four of you can share one."
         case .category(let c):
-            return "You\u{2019}ve already got \(Self.spelled(CategoryCap.limit)) \(CategoryCap.plural(c).lowercased()) lined up, the most a free group can keep of any one kind. Plus lifts the cap for all of you."
+            return "You\u{2019}ve already got \(Self.spelled(CategoryCap.limit)) \(CategoryCap.plural(c).lowercased()) lined up, the most a free list can keep of any one kind. Plus lifts the cap for all of you."
         case .daily:
             return "You\u{2019}ve added \(Self.spelled(DailyCap.free)) things today, the most the free plan takes in a day. With Plus, you can add up to \(Self.spelled(DailyCap.plus))."
         }
@@ -273,15 +273,15 @@ struct PlusPaywall: View {
         let holders = (group.card?.members ?? []).filter(\.isPlus)
         let mine = holders.contains { $0.userId == me }
         let others = holders.filter { $0.userId != me }.map(\.name)
-        if mine && others.isEmpty { return "Your Plus covers everyone in your group." }
-        if mine { return "You and \(ListFormatter.localizedString(byJoining: others)) both have Plus. You only need one for the whole group." }
+        if mine && others.isEmpty { return "Your Plus covers everyone on your list." }
+        if mine { return "You and \(ListFormatter.localizedString(byJoining: others)) both have Plus. You only need one for the whole list." }
         if let first = others.first, others.count == 1 {
             return "\(first) has Plus, so you have it too. Nothing to pay."
         }
         if !others.isEmpty {
             return "\(ListFormatter.localizedString(byJoining: others)) have Plus, so you have it too. Nothing to pay."
         }
-        return "Your group has Plus, so you have it too. Nothing to pay."
+        return "Your list has Plus, so you have it too. Nothing to pay."
     }
 
     private var headline: some View {
@@ -314,7 +314,7 @@ struct PlusPaywall: View {
             "sparkles", "Line up as much as you like",
             "Lists keep growing with no cap, and you can add up to \(Self.spelled(DailyCap.plus)) new things a day.", unlocked
         )
-        let seats = benefit("person.3.fill", "Room for four", "Bring two more friends into your library.", unlocked)
+        let seats = benefit("person.3.fill", "Room for four", "Bring two more friends onto your list.", unlocked)
         return VStack(spacing: 0) {
             // The one that answers this moment goes first.
             if case .seats = reason {
@@ -369,7 +369,7 @@ struct PlusPaywall: View {
             } else {
                 ForEach(checkout.plans) { planTile($0) }
             }
-            Text("One subscription covers your whole group.")
+            Text("One subscription covers your whole list.")
                 .font(.footnote)
                 .foregroundStyle(AppBackground.secondaryInk)
                 .padding(.top, 4)

@@ -262,12 +262,11 @@ struct SettingsView: View {
                     open: {
                         Haptics.tap()
                         path.append(.group)
-                    },
-                    invite: {
-                        Haptics.tap()
-                        groupUI.startInvite(for: card)
                     }
-                )
+                ) {
+                    Haptics.tap()
+                    groupUI.startInvite(for: card)
+                }
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 10, trailing: 0))
@@ -598,7 +597,7 @@ struct SettingsView: View {
                         showExport = true
                     } label: {
                         HStack {
-                            SettingsRow(title: "Export library")
+                            SettingsRow(title: "Export my list")
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.semibold))
@@ -664,7 +663,7 @@ struct SettingsView: View {
                         if billsAfterDeletion {
                             Button("Manage subscription") { manageSubscription = true }
                         }
-                        Button("Export my library first") {
+                        Button("Export my list first") {
                             deleteAfterExport = true
                             showExport = true
                         }
@@ -831,8 +830,8 @@ struct SettingsView: View {
     private var deleteAccountCopy: String {
         let shared = (GroupStore.shared.card?.members.count ?? 0) > 1
         let library = shared
-            ? "Your group keeps the library. Export first if you want your own copy."
-            : "This deletes your library too. Export first if you want a copy."
+            ? "Everyone else keeps the list. Export first if you want your own copy."
+            : "This deletes your list too. Export first if you want a copy."
         guard billsAfterDeletion else { return library }
         return library + "\n\nPlus is billed by Apple and keeps renewing after your account is gone. Cancel it first under Manage subscription."
     }

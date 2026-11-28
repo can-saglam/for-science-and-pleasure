@@ -53,7 +53,7 @@ struct SettingsSectionHeader: View {
     }
 }
 
-/// What the "My group" rows can open — alerts, the invite sheet, the leave
+/// What the list page's rows can open — alerts, the invite sheet, the leave
 /// confirm — and the actions behind them. Sheets and the "you've left"
 /// alert hang off the Settings list (always in the hierarchy). The leave
 /// dialog itself lives on the Leave row so iOS 26 anchors the popover there.
@@ -141,9 +141,9 @@ final class GroupUI {
     }
 }
 
-/// The group page in Settings: who shares this library, room for more,
-/// and the way out. The group has no name of its own — it's called after
-/// its members, everywhere it's mentioned — so the rows *are* the group.
+/// The list page in Settings: the pass, who's on it and since when, room
+/// for more, and the way out. A list has no name of its own — it's called
+/// after its members everywhere — so the people *are* the list.
 /// Every action goes through `GroupStore`, which asks the
 /// `group-membership` function and shows whatever it answers.
 struct GroupSection: View {
@@ -182,16 +182,31 @@ struct GroupSection: View {
     @ViewBuilder
     private func sections(_ card: GroupCard) -> some View {
         Section {
+            ListPass(card: card, compact: true, hint: "Changes the city you go out in") {
+                Haptics.tap()
+                ui.editingHome = true
+            }
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
+
+        Section {
             ForEach(card.members) { member in
                 memberRow(member)
             }
         }
         .listRowBackground(SettingsView.rowBackground)
 
-        Section {
-            if !card.isFull || card.needsPlusToGrow {
-                inviteRow(card)
+        if !card.isFull || card.needsPlusToGrow {
+            Section {
+                inviteCard(card)
             }
+            .listRowBackground(Color.clear)
+            .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+        }
+
+        Section {
+            homeRow(card)
             Button {
                 Haptics.tap()
                 // Sharing already: say what joining costs before the code,
@@ -202,14 +217,14 @@ struct GroupSection: View {
                     ui.showJoin = true
                 }
             } label: {
-                SettingsRow(title: card.members.count == 1 ? "Join someone\u{2019}s library" : "Join another group")
+                SettingsRow(title: card.members.count == 1 ? "Join someone\u{2019}s list" : "Join another list")
             }
             .accessibilityHint("Enter an invite code")
-            .alert("One group at a time", isPresented: $confirmJoinOther) {
+            .alert("One list at a time", isPresented: $confirmJoinOther) {
                 Button("Stay here", role: .cancel) {}
                 Button("Continue") { ui.showJoin = true }
             } message: {
-                Text("Joining another group means leaving \(card.name). They keep all the saves, and you can take a copy with you.")
+                Text("Joining another list means leaving \(card.name). They keep all the saves, and you can take a copy with you.")
             }
         } footer: {
             footer
@@ -224,28 +239,43 @@ struct GroupSection: View {
         }
     }
 
-    /// Present until the group is at four.
-    private func inviteRow(_ card: GroupCard) -> some View {
+    /// The empty seats as one dashed card, there until the list is full.
+    private func inviteCard(_ card: GroupCard) -> some View {
         let pending = card.invites.first
         return Button {
             Haptics.tap()
             ui.startInvite(for: card)
         } label: {
-            HStack(spacing: 12) {
-                EmptySeat(size: 28)
-                SettingsRow(title: card.members.count == 1 ? "Invite someone" : "Invite people")
-                    .fontWeight(.semibold)
-                Spacer()
+            HStack(spacing: 14) {
+                EmptySeat(size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(card.members.count == 1 ? "Invite someone" : "Bring someone in")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(AppBackground.ink)
+                    Text(inviteLine(card, pending: pending))
+                        .font(.footnote)
+                        .foregroundStyle(AppBackground.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
                 if ui.inviting {
                     ProgressView()
-                } else if card.needsPlusToGrow {
-                    Text("Plus")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(AppBackground.secondaryInk)
+                } else {
+                    chevron
                 }
             }
+            .padding(16)
+            // Inside the row's own rounded mask, or its corners get cut.
+            .overlay(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(AppBackground.ink.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
+            )
+            .padding(2)
+            .contentShape(.rect(cornerRadius: 24))
         }
+        .buttonStyle(.plain)
         .disabled(ui.inviting)
+        .accessibilityElement(children: .combine)
         .accessibilityHint(card.needsPlusToGrow ? "Opens Plus, which adds two more seats"
             : pending == nil ? "Creates an invite code to share" : "Shows your invite code")
         .swipeActions(edge: .trailing) {
@@ -264,13 +294,45 @@ struct GroupSection: View {
         }
     }
 
+    private func inviteLine(_ card: GroupCard, pending: GroupCard.Invite?) -> String {
+        if card.needsPlusToGrow { return "Plus makes room for two more." }
+        if let pending {
+            return "Your invite is open until \(pending.expiresAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))."
+        }
+        let left = card.capacity - card.members.count
+        let places = ["One place", "Two places", "Three places"][max(0, min(left, 3) - 1)]
+        return "\(places) left. They see and edit everything."
+    }
+
+    /// The city the list goes out in: what picks are for and where the
+    /// map opens.
+    private func homeRow(_ card: GroupCard) -> some View {
+        let home = card.homeLocality.flatMap { $0.isEmpty ? nil : $0 }
+        return Button {
+            Haptics.tap()
+            ui.editingHome = true
+        } label: {
+            HStack {
+                SettingsRow(title: "We go out in")
+                Spacer(minLength: 8)
+                Text(home ?? "Not set")
+                    .foregroundStyle(AppBackground.secondaryInk)
+                    .lineLimit(1)
+                chevron
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Changes the city your picks and map use")
+    }
+
     private func leaveRow(_ card: GroupCard) -> some View {
         Button(role: .destructive) {
             Haptics.tap()
             ui.confirmLeave = true
         } label: {
             HStack {
-                SettingsRow(title: "Leave group", destructive: true)
+                SettingsRow(title: "Leave this list", destructive: true)
                 Spacer()
                 if ui.leaving { ProgressView() }
             }
@@ -278,14 +340,14 @@ struct GroupSection: View {
         // On the button, not the list — iOS 26 parks a list-level
         // confirmation dialog at the top of the section.
         .confirmationDialog(
-            "Keep a copy of the group\u{2019}s saves?",
+            "Keep a copy of the list\u{2019}s saves?",
             isPresented: $ui.confirmLeave,
             titleVisibility: .visible
         ) {
             Button("Leave and keep a copy", role: .destructive) {
                 Task { await ui.leave(keepCopy: true, context: context) }
             }
-            Button("Leave with an empty library", role: .destructive) {
+            Button("Leave with an empty list", role: .destructive) {
                 Task { await ui.leave(keepCopy: false, context: context) }
             }
             Button("Cancel", role: .cancel) {}
@@ -295,10 +357,10 @@ struct GroupSection: View {
     }
 
     private func leaveMessage(for card: GroupCard) -> String {
-        var lines = ["You\u{2019}ll get your own library. \(card.name) keeps everything either way."]
+        var lines = ["You\u{2019}ll get a list of your own. \(card.name) keeps everything either way."]
         if let mine = card.member(me), mine.isPlus,
            !card.members.contains(where: { $0.isPlus && $0.userId != me }) {
-            lines.append("You\u{2019}re the only one with Plus. The group loses it when you go.")
+            lines.append("You\u{2019}re the only one with Plus. The list loses it when you go.")
         }
         return lines.joined(separator: "\n\n")
     }
@@ -338,19 +400,26 @@ struct GroupSection: View {
     private func memberLabel(_ member: GroupCard.Member, isMe: Bool) -> some View {
         HStack(spacing: 12) {
             Text(member.initial)
-                .font(.footnote.weight(.bold))
+                .font(.subheadline.weight(.bold))
                 // Per-swatch ink, the same as Join: white on the deep
                 // swatches, black on the light ones.
                 .foregroundStyle(AvatarColour.initial(member.avatarColour))
-                .frame(width: 28, height: 28)
+                .frame(width: 36, height: 36)
                 .background(AvatarColour.color(member.avatarColour), in: .circle)
                 .accessibilityHidden(true)
-            Text(member.name)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            if isMe {
-                Text("you")
-                    .font(.caption)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(member.name)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    if isMe {
+                        Text("you")
+                            .font(.caption)
+                            .foregroundStyle(AppBackground.secondaryInk)
+                    }
+                }
+                Text("Since \(member.joinedAt.formatted(.dateTime.month(.wide).year()))")
+                    .font(.footnote)
                     .foregroundStyle(AppBackground.secondaryInk)
             }
             Spacer()
@@ -364,7 +433,7 @@ struct GroupSection: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(member.name)\(isMe ? ", you" : "")\(member.isPlus ? ", has Plus" : "")")
+        .accessibilityLabel("\(member.name)\(isMe ? ", you" : ""), since \(member.joinedAt.formatted(.dateTime.month(.wide).year()))\(member.isPlus ? ", has Plus" : "")")
     }
 
     // MARK: - Copy
@@ -374,11 +443,11 @@ struct GroupSection: View {
             if let note = ui.note {
                 Text(note).foregroundStyle(AppBackground.warning)
             } else if let card = group.card?.forScreenshots, card.members.count == 1 {
-                Text("Invite someone to share your library. You can both see and edit everything.")
+                Text("Invite someone to share your list. You both see and edit everything.")
             } else if let card = group.card?.forScreenshots, card.isFull, !card.needsPlusToGrow {
-                Text("Everyone here shares one library. A group holds up to four people.")
+                Text("Everyone here shares one list. A list holds up to four people.")
             } else {
-                Text("Everyone here shares one library. Anyone can invite. You can leave, but you can\u{2019}t remove anyone.")
+                Text("Everyone here shares one list. Anyone can invite. You can leave, but you can\u{2019}t remove anyone.")
             }
         }
         .font(.footnote)
@@ -397,7 +466,7 @@ struct GroupLoadFailed: View {
                 .font(.title2)
                 .foregroundStyle(AppBackground.secondaryInk)
                 .accessibilityHidden(true)
-            Text("Couldn\u{2019}t load your group")
+            Text("Couldn\u{2019}t load your list")
                 .font(.headline)
                 .foregroundStyle(AppBackground.ink)
             Text("Check your connection, then try again.")
@@ -454,7 +523,7 @@ struct GroupPresentations: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task { await group.refresh() }
-            .sheet(item: $ui.invite) { InviteSheet(invite: $0, groupName: card?.name ?? "the group") }
+            .sheet(item: $ui.invite) { InviteSheet(invite: $0, groupName: card?.name ?? "Your list") }
             .sheet(isPresented: $ui.showPlus) { PlusPaywall(reason: .seats) }
             .sheet(isPresented: $ui.showJoin) { JoinSheet() }
             .sheet(isPresented: $ui.editingHome) { HomeCitySheet() }
@@ -466,7 +535,7 @@ struct GroupPresentations: ViewModifier {
                     .disabled(ui.draftName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Your group sees this on the saves you add.")
+                Text("Everyone on your list sees this on the saves you add.")
             }
             // CWG_SETTINGS=city is only set by automated test runs.
             .task {
@@ -476,7 +545,7 @@ struct GroupPresentations: ViewModifier {
                 }
             }
             .alert(
-                "You\u{2019}ve left \(ui.left?.result.formerGroupName ?? "the group")",
+                "You\u{2019}ve left \(ui.left?.result.formerGroupName ?? "the list")",
                 isPresented: Binding(get: { ui.left != nil }, set: { if !$0 { ui.left = nil } })
             ) {
                 Button("OK") {}
@@ -488,11 +557,11 @@ struct GroupPresentations: ViewModifier {
     private var leftMessage: String {
         guard let left = ui.left else { return "" }
         if !left.landed {
-            return "Your new library will fill in once you\u{2019}re back online."
+            return "Your new list will fill in once you\u{2019}re back online."
         }
         return left.result.copied > 0
-            ? "Your new library has a copy of everything from the group."
-            : "Your new library starts empty."
+            ? "Your new list has a copy of everything from the old one."
+            : "Your new list starts empty."
     }
 }
 
