@@ -1,6 +1,20 @@
 import SwiftData
 import SwiftUI
 
+/// A Settings row's glyph: quiet, one width, so the titles line up.
+struct SettingsIcon: View {
+    let name: String
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.body)
+            .foregroundStyle(AppBackground.secondaryInk)
+            .frame(width: 28)
+            .padding(.trailing, 4)
+            .accessibilityHidden(true)
+    }
+}
+
 /// One Settings row: just the words. Destructive rows say so in the
 /// theme's legible red rather than the system's, which melts into some
 /// pages.
@@ -412,76 +426,6 @@ struct GroupLoadFailed: View {
         }
         .frame(maxWidth: .infinity, minHeight: 200)
         .padding(.vertical, 6)
-    }
-}
-
-/// The top of Settings: who shares this library, as a title line. The
-/// line opens the group; the button invites while you're on your own.
-struct GroupHeader: View {
-    let card: GroupCard
-    @Bindable var ui: GroupUI
-    let manage: () -> Void
-
-    private var solo: Bool { card.members.count == 1 }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Button {
-                Haptics.tap()
-                manage()
-            } label: {
-                HStack(spacing: 14) {
-                    faces
-                    Text(solo ? "Your library" : card.name)
-                        .font(.displaySmallBold(24, relativeTo: .title3))
-                        .foregroundStyle(AppBackground.ink)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                    Spacer(minLength: 0)
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .combine)
-            .accessibilityHint(solo ? "Shows your library" : "Shows who\u{2019}s in the group")
-
-            Button {
-                Haptics.tap()
-                if solo { ui.startInvite(for: card) } else { manage() }
-            } label: {
-                ZStack {
-                    Text(solo ? "Invite" : "Manage").opacity(ui.inviting ? 0 : 1)
-                    if ui.inviting { ProgressView().controlSize(.small) }
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(AppBackground.ink)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .background(AppBackground.wash(0.14), in: .capsule)
-            }
-            .buttonStyle(.plain)
-            .disabled(ui.inviting)
-            .accessibilityHint(solo ? "Shares an invite code" : "Shows who\u{2019}s in the group")
-        }
-        .padding(.vertical, 4)
-    }
-
-    /// Overlapping, each ringed in the sheet so the edges read.
-    private var faces: some View {
-        HStack(spacing: -12) {
-            ForEach(card.members.prefix(4)) { member in
-                Text(member.initial)
-                    .font(.headline.weight(.bold))
-                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                    // Per-swatch ink, the same as Join: white on the deep
-                    // swatches, black on the light ones.
-                    .foregroundStyle(AvatarColour.initial(member.avatarColour))
-                    .frame(width: 40, height: 40)
-                    .background(AvatarColour.color(member.avatarColour), in: .circle)
-                    .overlay(Circle().strokeBorder(AppBackground.sheet, lineWidth: 2.5))
-            }
-        }
-        .accessibilityHidden(true)
     }
 }
 

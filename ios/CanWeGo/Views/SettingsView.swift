@@ -10,7 +10,7 @@ import UserNotifications
 struct SettingsView: View {
     /// The pages one tap in from the first.
     enum Page: String, Hashable {
-        case group, plus, account
+        case group, reminders, look, plus, account
     }
 
     @State private var path: [Page] = []
@@ -18,8 +18,9 @@ struct SettingsView: View {
     @State private var groupUI = GroupUI()
     @State private var showPlus = false
     @State private var manageSubscription = false
-    /// Translucent panel rows on the theme wash.
-    static var rowBackground: Color { AppBackground.wash(0.08) }
+    /// Rows sit straight on the sheet, split by hairlines: the pass is the
+    /// one solid thing on the page.
+    static var rowBackground: Color { .clear }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
@@ -92,20 +93,19 @@ struct SettingsView: View {
         NavigationStack(path: $path) {
             List {
                 if auth.signedIn {
-                    groupHeader
-                    Section {
-                        homeCityRow
-                    }
-                    .listRowBackground(Self.rowBackground)
+                    passSection
                 } else {
                     signInCard
                 }
 
                 Section {
                     #if !APP_EXTENSION
+                    pageRow("Reminders", icon: "bell", value: notificationStatus.map { _ in notificationsOn ? "On" : "Off" }) {
+                        path.append(.reminders)
+                    }
                     calendarRow
                     #endif
-                    menuRow("Get directions with") {
+                    menuRow("Directions in", icon: "arrow.triangle.turn.up.right.diamond") {
                         Picker(selection: $transportApp) {
                             ForEach(TransportApp.allCases) { app in
                                 Text(app.name).tag(app.rawValue)
@@ -113,30 +113,20 @@ struct SettingsView: View {
                         } label: { EmptyView() }
                     }
                     .sensoryFeedback(.selection, trigger: transportApp)
-                }
-                .listRowBackground(Self.rowBackground)
-
-                #if !APP_EXTENSION
-                onTheDay
-                #endif
-
-                Section {
-                    // The same one-tap swatch row as the first run: the
-                    // whole sheet repaints under the finger, no sub-screen.
-                    ThemeSwatchRow(title: "Theme") { option in
-                        theme.wrappedValue = option
+                    pageRow("The look", icon: "paintpalette", value: themes.current.name, swatch: themes.current.accent) {
+                        path.append(.look)
                     }
-                    .padding(.vertical, 6)
                 }
                 .listRowBackground(Self.rowBackground)
 
                 if auth.signedIn {
                     Section {
-                        pageRow("Plus", value: group.card?.forScreenshots.isPlus == true ? "On" : "Free") {
+                        pageRow("Plus", icon: "star", value: group.card?.forScreenshots.isPlus == true ? "On" : "Free") {
                             path.append(.plus)
                         }
                         pageRow(
                             "Account",
+                            icon: "person.crop.circle",
                             subtitle: syncStatus.problem != nil ? "Sync issue" : auth.email,
                             warning: syncStatus.problem != nil
                         ) {
@@ -149,7 +139,7 @@ struct SettingsView: View {
                 #if !APP_EXTENSION
                 // Temporary, for testing builds. Remove before release.
                 Section {
-                    pageRow("Replay onboarding", subtitle: "Every page, nothing saved") {
+                    pageRow("Replay onboarding", icon: "arrow.counterclockwise", subtitle: "Every page, nothing saved") {
                         showOnboardingPreview = true
                     }
                 }
@@ -166,6 +156,8 @@ struct SettingsView: View {
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .group: groupPage
+                case .reminders: remindersPage
+                case .look: lookPage
                 case .plus: PlusPage(manage: $manageSubscription).settingsPage("Plus")
                 case .account: accountPage
                 }
@@ -191,6 +183,7 @@ struct SettingsView: View {
             }
             #if !APP_EXTENSION
             .task { refreshCalendars() }
+            .task { await refreshNotificationStatus() }
             // Back from the Settings app, where access may have changed.
             .onChange(of: scenePhase) { _, phase in
                 guard phase == .active else { return }
@@ -256,15 +249,28 @@ struct SettingsView: View {
 
     // MARK: - First page
 
-    /// Who shares the library, as a title line rather than a card: it's
-    /// something you know, not something you change often.
-    @ViewBuilder private var groupHeader: some View {
+    /// Your list, first: who's on it, where you go out, what you've done
+    /// with it. The pass opens the list's page; its stub invites.
+    @ViewBuilder private var passSection: some View {
         if let card = group.card?.forScreenshots {
             Section {
-                GroupHeader(card: card, ui: groupUI) { path.append(.group) }
+                ListPass(
+                    card: card,
+                    saved: items.filter { !$0.isTrashed }.count,
+                    been: items.filter { !$0.isTrashed && $0.isDone }.count,
+                    inviting: groupUI.inviting,
+                    open: {
+                        Haptics.tap()
+                        path.append(.group)
+                    },
+                    invite: {
+                        Haptics.tap()
+                        groupUI.startInvite(for: card)
+                    }
+                )
             }
             .listRowBackground(Color.clear)
-            .listRowInsets(EdgeInsets(top: 4, leading: 6, bottom: 4, trailing: 6))
+            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 10, trailing: 0))
         } else if group.loaded {
             Section {
                 GroupLoadFailed()
@@ -277,27 +283,6 @@ struct SettingsView: View {
             }
             .listRowBackground(Color.clear)
         }
-    }
-
-    /// The group's city: what picks are for and where the map opens.
-    private var homeCityRow: some View {
-        let home = group.card?.forScreenshots.homeLocality.flatMap { $0.isEmpty ? nil : $0 }
-        return Button {
-            Haptics.tap()
-            groupUI.editingHome = true
-        } label: {
-            HStack {
-                SettingsRow(title: "Home city")
-                Spacer(minLength: 8)
-                Text(home ?? "Not set")
-                    .foregroundStyle(AppBackground.secondaryInk)
-                    .lineLimit(1)
-                chevron
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Changes the city your picks and map use")
     }
 
     /// Signed out, the brand and the one thing to do.
@@ -329,7 +314,8 @@ struct SettingsView: View {
     /// A way one level in: the name, what's behind it, and a chevron. An
     /// email address keeps both ends when it's too long.
     private func pageRow(
-        _ title: String, subtitle: String? = nil, value: String? = nil, warning: Bool = false,
+        _ title: String, icon: String? = nil, subtitle: String? = nil, value: String? = nil,
+        swatch: Color? = nil, warning: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
         Button {
@@ -337,6 +323,7 @@ struct SettingsView: View {
             action()
         } label: {
             HStack {
+                if let icon { SettingsIcon(name: icon) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .foregroundStyle(AppBackground.ink)
@@ -349,9 +336,16 @@ struct SettingsView: View {
                     }
                 }
                 Spacer(minLength: 8)
+                if let swatch {
+                    Circle()
+                        .fill(swatch)
+                        .frame(width: 10, height: 10)
+                        .accessibilityHidden(true)
+                }
                 if let value {
                     Text(value)
                         .foregroundStyle(AppBackground.secondaryInk)
+                        .lineLimit(1)
                 }
                 chevron
             }
@@ -368,31 +362,14 @@ struct SettingsView: View {
             .accessibilityHidden(true)
     }
 
-    /// The website's own words, kept in step with wegocan.com.
-    private static let about = [
-        "Can We Go is home to exhibitions, gigs, restaurants, bars or just anywhere you mean to get to. No more shared Notes or WhatsApp links that get lost in the ether. Share an event from Safari, Instagram, TikTok or Maps, take a photo of a poster IRL or use the app\u{2019}s native search function to find the latest from the Tate.",
-        "Keep a list with your partner or a group of friends and get reminders of the things you can do: events ending soon rise to the top and the places you want to go live on a map. Forgot what you did last weekend? A record of your exploits lives in the archive.",
-        "I\u{2019}m Can, and I built Can We Go for my partner and I to keep track of exhibitions and events in the city that we love. I hope it gets you to a few more of the places you said you\u{2019}d go to, too.",
-    ]
-
-    /// The brand signs off: what the app is for, in the website's words,
-    /// then the legal pages and the version.
+    /// The brand signs off: the wordmark, the legal pages and the version.
     private var footer: some View {
         Section {
-            VStack(spacing: 12) {
+            VStack(spacing: 10) {
                 if auth.signedIn {
-                    LogoTitle(height: 26, writes: .settings)
+                    LogoTitle(height: 22, writes: .settings)
+                        .opacity(0.6)
                 }
-                VStack(spacing: 8) {
-                    ForEach(Self.about, id: \.self) { paragraph in
-                        Text(paragraph)
-                    }
-                }
-                .font(.caption)
-                .foregroundStyle(AppBackground.secondaryInk)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 8)
                 HStack(spacing: 0) {
                     Button("Privacy") {
                         Haptics.tap()
@@ -419,7 +396,7 @@ struct SettingsView: View {
                     #endif
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, 4)
+            .padding(.top, 18)
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
@@ -431,13 +408,41 @@ struct SettingsView: View {
         List {
             GroupSection(ui: groupUI)
         }
-        // Alone, there's no group yet: it's your library, waiting for someone.
-        .settingsPage(groupTitle)
+        .settingsPage("Your list")
     }
 
-    private var groupTitle: String {
-        guard let card = group.card?.forScreenshots else { return "Group" }
-        return card.members.count == 1 ? "Your library" : card.name
+    /// The day on the Lock Screen and the pings, and what each is for.
+    private var remindersPage: some View {
+        List {
+            #if !APP_EXTENSION
+            Section {
+                notificationsRow
+            } footer: {
+                Text("Before something you saved opens or closes, on the day of a plan, and when someone on your list adds or plans something.")
+                    .font(.footnote)
+                    .foregroundStyle(AppBackground.secondaryInk)
+            }
+            .listRowBackground(Self.rowBackground)
+            onTheDay
+            #endif
+        }
+        .settingsPage("Reminders")
+    }
+
+    /// Every theme as the list in miniature; a pick repaints the sheet.
+    private var lookPage: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                ThemeGrid { option in theme.wrappedValue = option }
+                Text("The app icon changes with it.")
+                    .font(.footnote)
+                    .foregroundStyle(AppBackground.secondaryInk)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 24)
+        }
+        .settingsPage("The look")
     }
 
     #if !APP_EXTENSION
@@ -447,7 +452,7 @@ struct SettingsView: View {
                 get: { liveActivities && activitiesAllowed },
                 set: { liveActivities = $0 }
             )) {
-                SettingsRow(title: "Use Live Activities")
+                SettingsRow(title: "The day on your Lock Screen")
             }
             .accessibilityHint("Plans and reminders stay on your Lock Screen on the day, instead of a notification.")
             .disabled(!activitiesAllowed)
@@ -456,7 +461,6 @@ struct SettingsView: View {
             .onChange(of: liveActivities) { _, on in
                 Task { await LiveDay.set(on) }
             }
-            notificationsRow
         } footer: {
             // Footers here (and in GroupSection) spell out `.footnote`:
             // when a menu picker opens or closes, the List re-measures
@@ -464,7 +468,11 @@ struct SettingsView: View {
             // body-sized text, an extra line, and everything below
             // jumps ~33pt for one frame. With the font explicit both
             // passes agree and nothing moves.
-            if !activitiesAllowed {
+            if activitiesAllowed {
+                Text("On the day you go: what, when and where, without opening the app.")
+                    .font(.footnote)
+                    .foregroundStyle(AppBackground.secondaryInk)
+            } else {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Live Activities are off for Can We Go in iPhone Settings.")
                         .font(.footnote)
@@ -708,11 +716,12 @@ struct SettingsView: View {
     /// A Settings-style value row: the title on the left, a menu picker as
     /// the small trailing value, matching the system Settings app.
     private func menuRow<P: View>(
-        _ title: String, subtitle: String? = nil, @ViewBuilder picker: () -> P
+        _ title: String, icon: String? = nil, subtitle: String? = nil, @ViewBuilder picker: () -> P
     ) -> some View {
         // Not LabeledContent: with a subtitle it drops the menu onto a
         // line of its own.
         HStack(spacing: 8) {
+            if let icon { SettingsIcon(name: icon) }
             SettingsRow(title: title, subtitle: subtitle)
                 .frame(maxWidth: .infinity, alignment: .leading)
             picker()
@@ -736,7 +745,7 @@ struct SettingsView: View {
     /// someone who taps here asking for them.
     @ViewBuilder private var calendarRow: some View {
         if calendarAccess == .fullAccess {
-            menuRow("Calendar") {
+            menuRow("Add plans to", icon: "calendar") {
                 // Unset follows the iPhone's default, shown by its name;
                 // only a pick writes the setting.
                 Picker(selection: Binding(
@@ -770,7 +779,10 @@ struct SettingsView: View {
                     }
                     .foregroundStyle(AppBackground.secondaryInk)
                 } label: {
-                    SettingsRow(title: "Calendar")
+                    HStack(spacing: 8) {
+                        SettingsIcon(name: "calendar")
+                        SettingsRow(title: "Add plans to")
+                    }
                 }
             }
             .buttonStyle(.plain)
