@@ -18,9 +18,9 @@ struct SettingsView: View {
     @State private var groupUI = GroupUI()
     @State private var showPlus = false
     @State private var manageSubscription = false
-    /// Rows sit straight on the sheet, split by hairlines: the pass is the
-    /// one solid thing on the page.
-    static var rowBackground: Color { .clear }
+    /// A soft panel of the ink on the sheet, so grouped rows hold together
+    /// without competing with the pass.
+    static var rowBackground: Color { AppBackground.wash(0.07) }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
