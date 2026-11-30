@@ -12,6 +12,8 @@ struct BusyDaySheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Query(sort: \Item.createdAt, order: .reverse) private var items: [Item]
     @State private var dealt = false
+    /// The content's own height: the sheet is cut to fit it.
+    @State private var fitted: CGFloat = 560
 
     private var cards: [Item] {
         let behind = DailyCap.today(items, me: SupabaseAuth.shared.userId)
@@ -22,15 +24,19 @@ struct BusyDaySheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            CardFan(cards: cards, dealt: dealt)
-                .frame(maxWidth: .infinity)
-                .frame(height: 190)
-                .padding(.top, 70)
-                .accessibilityHidden(true)
+            // Today's saves fanned out; with none to show, the words move up
+            // under the close button instead of sitting below a gap.
+            if !cards.isEmpty {
+                CardFan(cards: cards, dealt: dealt)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 190)
+                    .padding(.top, 70)
+                    .accessibilityHidden(true)
+            }
             Text("Busy day!")
                 .font(.displaySmallBold(42, relativeTo: .largeTitle))
                 .accessibilityAddTraits(.isHeader)
-                .padding(.top, 18)
+                .padding(.top, cards.isEmpty ? 76 : 18)
             Text("That\u{2019}s \(PlusPaywall.spelled(DailyCap.plus)) new things today, the most anyone can add in a day. We\u{2019}ll keep this one and add it first thing tomorrow.")
                 .font(.subheadline)
                 .foregroundStyle(AppBackground.secondaryInk)
@@ -54,6 +60,8 @@ struct BusyDaySheet: View {
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 20)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fitted = $0 }
         .frame(maxHeight: .infinity, alignment: .top)
         .overlay(alignment: .topTrailing) {
             Button {
@@ -74,7 +82,7 @@ struct BusyDaySheet: View {
         }
         .foregroundStyle(AppBackground.ink)
         .background { ThemeFill(color: AppBackground.sheet) }
-        .presentationDetents([typeSize.isAccessibilitySize ? .large : .height(560)])
+        .presentationDetents([typeSize.isAccessibilitySize ? .large : .height(fitted)])
         .presentationDragIndicator(.visible)
         .appColorScheme()
         .onAppear { dealt = true }

@@ -691,3 +691,10 @@ extension Color {
         )
     }
 }
+
+/// `source` values the app sets itself. The parser writes "link", "text"
+/// or "image"; a share-sheet save that couldn't be read is marked unread
+/// until someone fills it in.
+enum ItemSource {
+    static let unread = "unread"
+}

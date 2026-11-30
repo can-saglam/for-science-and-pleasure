@@ -92,6 +92,7 @@ struct ItemCard: View {
         // In the journal "Ended" says nothing: the day you went, or nothing.
         if compact, item.isDone { return item.wentLabel }
         if compact, item.isMissed, let ended = item.endedLabel { return ended }
+        if item.source == ItemSource.unread { return "Needs details" }
         if isNearby { return "Nearby" }
         return item.timeLabel
     }
@@ -271,8 +272,9 @@ struct ItemCard: View {
 
     @ViewBuilder
     private func timeText(_ label: String) -> some View {
-        if isNearby || item.timeLabelIsUrgent {
-            let tint: Color = isNearby ? .green : .red
+        let unread = item.source == ItemSource.unread
+        if unread || isNearby || item.timeLabelIsUrgent {
+            let tint: Color = unread ? AppBackground.warning : isNearby ? .green : .red
             Text(label)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(tint.mix(with: AppBackground.theme.ink, by: 0.65))

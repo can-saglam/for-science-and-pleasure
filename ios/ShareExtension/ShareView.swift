@@ -307,7 +307,7 @@ struct ShareView: View {
         }
         await loadAttachments()
         guard payloadText != nil || payloadImage != nil else {
-            stage = .failed("Nothing shareable found.")
+            stage = .failed("Couldn\u{2019}t find a link or words in that. Copy the link and paste it in Can We Go? instead.")
             return
         }
         // Straight to the lookup: the whole point of sharing is to get a
@@ -470,7 +470,10 @@ struct ShareView: View {
             title: String(text.prefix(120))
         )
         pending.url = extractedURL
-        pending.notes = "Saved from the share sheet, needs a tidy-up."
+        // Marked rather than written into the notes, which both of you
+        // read as if someone typed them. The card shows a badge until
+        // someone edits it.
+        pending.source = ItemSource.unread
         pending.userId = userId.uuidString
         finish(pending)
     }

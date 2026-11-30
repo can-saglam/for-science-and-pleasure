@@ -416,6 +416,8 @@ struct ItemDetailView: View {
         item.lat = scratch.lat
         item.lng = scratch.lng
         item.source = scratch.source
+        // Edited by hand: whatever needed details has had them.
+        if item.source == ItemSource.unread { item.source = "text" }
         item.reconcileReminder()
         item.reconcilePlan()
         item.updatedAt = .now
