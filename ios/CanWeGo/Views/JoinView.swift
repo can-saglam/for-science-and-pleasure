@@ -108,16 +108,10 @@ struct JoinSheet: View {
             InviteCodeField(code: $draft) { Task { await lookup() } }
                 .focused($focused)
 
-            Button {
+            PrimaryButton("Look up") {
                 Haptics.tap()
                 Task { await lookup() }
-            } label: {
-                Text("Look up")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
             }
-            .prominentGlass()
-            .controlSize(.large)
             .disabled(code == nil || lookingUp)
         }
     }
@@ -180,7 +174,7 @@ struct JoinSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             if preview.canJoin {
-                Button {
+                PrimaryButton {
                     Haptics.tap()
                     if inSharedGroup {
                         confirmLeave = true
@@ -192,11 +186,7 @@ struct JoinSheet: View {
                         Text(inSharedGroup ? "Leave this list and join" : "Join")
                         if joining { ProgressView() }
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
                 }
-                .prominentGlass()
-                .controlSize(.large)
                 .confirmationDialog(
                     "Keep a copy of this list\u{2019}s saves?",
                     isPresented: $confirmLeave,
@@ -213,16 +203,10 @@ struct JoinSheet: View {
                     Text(leaveForJoinMessage)
                 }
             } else if preview.askForPlus {
-                Button {
+                PrimaryButton("See Plus") {
                     Haptics.tap()
                     showPlus = true
-                } label: {
-                    Text("See Plus")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
                 }
-                .prominentGlass()
-                .controlSize(.large)
             } else if preview.status == "own" {
                 Button {
                     Haptics.tap()

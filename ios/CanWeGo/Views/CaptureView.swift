@@ -302,8 +302,9 @@ struct CaptureView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .matchedTitle(in: titleSpace)
             .accessibilityAddTraits(.isHeader)
-            // Level with the close button, and clear of it.
-            .padding(.top, 17)
+            // Level with the close button, and clear of it: where
+            // `sheetTitle` sets a root sheet's title.
+            .padding(.top, 3)
             .padding(.trailing, 56)
 
         // Offline is said once, under the field, and the field's own button

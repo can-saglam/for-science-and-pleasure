@@ -43,7 +43,7 @@ struct PlusPage: View {
                 Section {
                     comparison
                 } header: {
-                    SettingsSectionHeader("Free and Plus")
+                    SectionHeader(title: "Free and Plus", spaced: false)
                 } footer: {
                     note("One subscription covers everyone on your list.")
                 }
@@ -262,7 +262,7 @@ struct PlusPage: View {
             }
             restoreRow
         } header: {
-            SettingsSectionHeader(yours ? "Your subscription" : "Purchases")
+            SectionHeader(title: yours ? "Your subscription" : "Purchases", spaced: false)
         } footer: {
             if let problem = buyer.problem {
                 warning(problem)
@@ -285,24 +285,20 @@ struct PlusPage: View {
                 ForEach(buyer.plans) { planRow($0) }
             }
         } header: {
-            SettingsSectionHeader("Choose a plan")
+            SectionHeader(title: "Choose a plan", spaced: false)
         }
         .listRowBackground(SettingsView.rowBackground)
 
         Section {
             VStack(spacing: 10) {
-                Button {
+                PrimaryButton {
                     Task { await buyer.buy(with: purchase) }
                 } label: {
                     ZStack {
                         Text(buyer.cta).opacity(buyer.buying ? 0 : 1)
                         if buyer.buying { ProgressView() }
                     }
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
                 }
-                .prominentGlass()
-                .controlSize(.large)
                 .disabled(buyer.chosen == nil || buyer.buying)
 
                 Text(buyer.terms)

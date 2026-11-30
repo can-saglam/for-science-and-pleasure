@@ -95,18 +95,19 @@ struct FinishedPassSheet: View {
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // The summary ends on its own Done.
+        .momentClose(onClose: finished ? nil : { dismiss() })
         .background { ThemeFill(color: AppBackground.sheet) }
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
         .presentationBackground(AppBackground.sheet)
     }
 
+    /// A moment's header: the question centred, the count under it. Kept
+    /// clear of the close button at the largest text sizes.
     private var header: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Did you go?")
-                .font(.displayBold(.sheet))
-                .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 8)
+        VStack(spacing: 4) {
+            MomentTitle("Did you go?")
             if items.count > 1 {
                 Text("\(min(index + 1, items.count)) of \(items.count)")
                     .font(.subheadline.weight(.semibold))
@@ -114,6 +115,8 @@ struct FinishedPassSheet: View {
                     .foregroundStyle(AppBackground.secondaryInk)
             }
         }
+        .padding(.horizontal, 44)
+        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Cards
@@ -417,17 +420,8 @@ struct FinishedPassSheet: View {
                 .font(.subheadline)
                 .foregroundStyle(AppBackground.secondaryInk)
                 .padding(.top, 6)
-            Button {
-                dismiss()
-            } label: {
-                Text("Done")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppBackground.onProminent)
-                    .frame(maxWidth: .infinity)
-            }
-            .prominentGlass()
-            .controlSize(.large)
-            .padding(.top, 22)
+            PrimaryButton("Done") { dismiss() }
+                .padding(.top, 22)
         }
         .onAppear { landed = true }
     }

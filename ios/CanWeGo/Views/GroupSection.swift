@@ -37,22 +37,6 @@ struct SettingsRow: View {
     }
 }
 
-/// A Settings section's name: in the ink, sentence case, a step above
-/// the system's small caps.
-struct SettingsSectionHeader: View {
-    let title: String
-
-    init(_ title: String) { self.title = title }
-
-    var body: some View {
-        Text(title)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(AppBackground.ink)
-            .textCase(nil)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 /// What the list page's rows can open — alerts, the invite sheet, the leave
 /// confirm — and the actions behind them. Sheets and the "you've left"
 /// alert hang off the Settings list (always in the hierarchy). The leave
@@ -601,8 +585,7 @@ struct InviteSheet: View {
                             Label("Share invite", systemImage: "square.and.arrow.up")
                                 .frame(maxWidth: .infinity)
                         }
-                        .prominentGlass()
-                        .controlSize(.large)
+                        .primaryButtonStyle()
                         Button {
                             UIPasteboard.general.url = URL(string: GroupStore.inviteLink(invite.code))
                             Haptics.success()

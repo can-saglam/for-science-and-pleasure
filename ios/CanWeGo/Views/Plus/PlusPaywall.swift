@@ -59,7 +59,7 @@ struct PlusPaywall: View {
             .padding(.bottom, 20)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .overlay(alignment: .topTrailing) { closeButton }
+        .momentClose { dismiss() }
         .foregroundStyle(AppBackground.ink)
         .background { ThemeFill(color: AppBackground.sheet) }
         .presentationDetents([.large])
@@ -98,7 +98,9 @@ struct PlusPaywall: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 210)
+        // Grows with a fan of four or larger text, so it never runs into
+        // the headline.
+        .frame(minHeight: 210)
         // A soft pool of the theme's accent for the hero to sit in. In the
         // background so its size never widens the page.
         .background {
@@ -293,10 +295,7 @@ struct PlusPaywall: View {
                     .textCase(.uppercase)
                     .foregroundStyle(AppBackground.secondaryInk)
             }
-            Text(title)
-                .font(.displayBold(.hero))
-                .lineSpacing(-4)
-                .accessibilityAddTraits(.isHeader)
+            MomentTitle(title)
             Text(lede)
                 .font(.subheadline)
                 .foregroundStyle(AppBackground.secondaryInk)
@@ -486,29 +485,19 @@ struct PlusPaywall: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.bottom, 8)
                 }
-                Button {
+                PrimaryButton("Done") {
                     Haptics.tap()
                     dismiss()
-                } label: {
-                    Text("Done")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
                 }
-                .prominentGlass()
-                .controlSize(.large)
             } else {
-                Button {
+                PrimaryButton {
                     Task { await checkout.buy(with: purchase) }
                 } label: {
                     ZStack {
                         Text(checkout.cta).opacity(checkout.buying ? 0 : 1)
                         if checkout.buying { ProgressView() }
                     }
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
                 }
-                .prominentGlass()
-                .controlSize(.large)
                 .disabled(checkout.chosen == nil || checkout.buying)
 
                 // What's charged after the trial, legible next to the button
@@ -531,62 +520,6 @@ struct PlusPaywall: View {
                 .font(.caption.weight(.semibold))
                 .buttonStyle(FooterLinkStyle())
                 .foregroundStyle(AppBackground.secondaryInk)
-            }
-        }
-    }
-
-    private var closeButton: some View {
-        Button {
-            Haptics.tap()
-            dismiss()
-        } label: {
-            Image(systemName: "xmark")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(AppBackground.ink)
-                .frame(width: 44, height: 44)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .accessibilityLabel("Close")
-        .padding(.top, 24)
-        .padding(.trailing, 20)
-    }
-
-}
-
-// MARK: - Card fan
-
-/// Saves dealt into a loose stack, back to front: each card behind shows
-/// its title above the next, and the last one sits on top.
-struct CardFan: View {
-    let cards: [Item]
-    let dealt: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private static let seats: [(tilt: Double, x: Double, y: Double)] = [
-        (-3, -20, -84), (3, 20, -38), (-1.5, -10, 8), (1, 6, 56),
-    ]
-
-    var body: some View {
-        let seats = Array(Self.seats.suffix(cards.count))
-        // By their tops: centred, a taller card would ride up over the
-        // title of the one behind it.
-        ZStack(alignment: .top) {
-            ForEach(Array(cards.enumerated()), id: \.element.id) { i, item in
-                let seat = seats[i]
-                ItemCard(item: item, oneLineTitle: true)
-                    .frame(width: 272)
-                    .allowsHitTesting(false)
-                    .rotationEffect(.degrees(dealt ? seat.tilt : 0))
-                    .offset(x: dealt ? seat.x : 0, y: dealt ? seat.y : 90)
-                    .scaleEffect(dealt ? 1 : 0.88)
-                    .opacity(dealt ? 1 : 0)
-                    .shadow(color: .black.opacity(AppBackground.theme.isLight ? 0.10 : 0.35), radius: 16, y: 8)
-                    .animation(
-                        reduceMotion ? nil : .spring(duration: 0.7, bounce: 0.26).delay(Double(i) * 0.1),
-                        value: dealt
-                    )
             }
         }
     }

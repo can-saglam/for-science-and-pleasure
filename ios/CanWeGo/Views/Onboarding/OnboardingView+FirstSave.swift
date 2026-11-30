@@ -33,8 +33,7 @@ extension OnboardingView {
                 lede("Everything you add lands in your list looking like this. The details fill in as we read each page.")
                 let shown = Array(savedPicks.prefix(3))
                 // First pick in front: the fan runs back to front.
-                cardFan(shown.reversed(), seats: Self.joinedSeats(shown.count), dealt: savedDealt, key: 200, width: 320,
-                        reading: reading, overlap: Self.fanOverlap)
+                CardFan(cards: shown.reversed(), dealt: savedDealt, reading: reading, liftable: true)
                     .scaleEffect(fanScale)
                     .padding(.vertical, tight ? -22 : 0)
                     .frame(maxWidth: .infinity)

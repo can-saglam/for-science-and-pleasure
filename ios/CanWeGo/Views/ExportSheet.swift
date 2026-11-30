@@ -44,16 +44,10 @@ struct ExportSheet: View {
                             .foregroundStyle(AppBackground.secondaryInk)
                             .frame(maxWidth: .infinity)
                     } else {
-                        Button {
+                        PrimaryButton(count == 1 ? "Export 1 save" : "Export \(count) saves", systemImage: "square.and.arrow.up") {
                             Haptics.tap()
                             files = LibraryExport.write(items)
-                        } label: {
-                            Label(count == 1 ? "Export 1 save" : "Export \(count) saves", systemImage: "square.and.arrow.up")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(maxWidth: .infinity)
                         }
-                        .prominentGlass()
-                        .controlSize(.large)
                     }
                 }
                 .padding(.horizontal, 20)

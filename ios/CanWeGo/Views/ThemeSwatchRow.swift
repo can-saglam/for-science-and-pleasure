@@ -15,17 +15,7 @@ struct ThemeSwatchRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(title)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(AppBackground.secondaryInk)
-                Spacer()
-                Text(themes.current.name)
-                    .font(.footnote)
-                    .foregroundStyle(AppBackground.secondaryInk)
-                    .contentTransition(.numericText())
-                    .animation(.snappy, value: themes.current)
-            }
+            SectionHeader(title: title, detail: themes.current.name, spaced: false)
             // More discs than fit: open scrolled to the one in use. A scroll
             // position, not a ScrollViewReader: `scrollTo` also scrolls the
             // list around it, and Settings would open at its bottom.

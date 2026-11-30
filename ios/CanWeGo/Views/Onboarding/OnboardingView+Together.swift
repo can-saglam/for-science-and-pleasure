@@ -376,9 +376,8 @@ extension OnboardingView {
                 let who = groupmates.isEmpty ? "they" : Self.listed(groupmates, "and")
                 lede("Some of what \(who) \(groupmates.count > 1 || groupmates.isEmpty ? "have" : "has") saved so far. It\u{2019}s your list now too: edit anything, add anything.")
                 let shown = Array(groupCards.prefix(3))
-                let seats = Self.joinedSeats(shown.count)
                 // Newest in front: the fan runs back to front.
-                cardFan(shown.reversed(), seats: seats, dealt: joinedDealt, key: 100, width: 320, overlap: Self.fanOverlap)
+                CardFan(cards: shown.reversed(), dealt: joinedDealt, liftable: true)
                     .scaleEffect(fanScale)
                     .padding(.vertical, tight ? -22 : 0)
                     .frame(maxWidth: .infinity)

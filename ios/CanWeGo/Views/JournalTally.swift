@@ -50,42 +50,6 @@ struct JournalMonth: Identifiable {
     var name: String { Calendar.current.standaloneMonthSymbols[month - 1] }
 }
 
-/// "2025  31 things": a year of the journal, tapped to open or fold it.
-struct JournalYearHeader: View {
-    let year: Int
-    let count: String
-    let open: Bool
-    let toggle: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        Button(action: toggle) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(verbatim: String(year))
-                    .font(.displayBold(.card))
-                    .foregroundStyle(AppBackground.ink)
-                Text(count)
-                    .font(.footnote)
-                    .foregroundStyle(AppBackground.tertiaryInk)
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppBackground.secondaryInk)
-                    .rotationEffect(.degrees(open ? 90 : 0))
-                    .animation(reduceMotion ? nil : .snappy, value: open)
-            }
-            .padding(.horizontal, 4)
-            .padding(.top, 10)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .frame(minHeight: 44)
-        .accessibilityLabel("\(year), \(count)")
-        .accessibilityHint(open ? "Collapse" : "Expand")
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
 /// "OCTOBER", faint, over that month's saves.
 struct JournalMonthLabel: View {
     let name: String

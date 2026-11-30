@@ -3,6 +3,8 @@ import SwiftUI
 
 /// The city field's lookup button, lit like the composer's send once
 /// there's a name to look up: a bare glyph didn't read as the next step.
+/// The primary button's white glass at a field's size, like the list's
+/// Retry; disabled, it drops to the same wash as every primary.
 struct CitySearchButton: View {
     let enabled: Bool
     let action: () -> Void
@@ -14,22 +16,13 @@ struct CitySearchButton: View {
         } label: {
             Text("Search")
                 .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 14)
-                .frame(minHeight: 34)
-                .foregroundStyle(enabled ? AppBackground.onProminent : AppBackground.tertiaryInk)
-                .background(Capsule().fill(enabled ? AppBackground.prominent.opacity(0.92) : AppBackground.wash(0.16)))
-                .overlay(
-                    Capsule().strokeBorder(
-                        AppBackground.ink.opacity(enabled && AppBackground.theme.isLight ? 0.22 : 0),
-                        lineWidth: 1)
-                )
-                .contentShape(.capsule)
+                .padding(.horizontal, 4)
         }
-        .buttonStyle(.plain)
+        .prominentGlass()
         .disabled(!enabled)
         // Taller than the text beside it; the field keeps its height.
         .padding(.vertical, -5)
-        .animation(.snappy, value: enabled)
+        .animation(Motion.quick, value: enabled)
     }
 }
 

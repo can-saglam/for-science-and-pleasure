@@ -958,14 +958,11 @@ struct LibraryView: View {
             }
 
             if visible.isEmpty && been.isEmpty && missed.isEmpty && base.isEmpty && awaitingFirstPull {
-                ContentUnavailableView {
-                    Label(
-                        partnerFirstName.map { "\($0)\u{2019}s saves are on the way" } ?? "Your list is on the way",
-                        systemImage: "arrow.triangle.2.circlepath"
-                    )
-                } description: {
-                    Text("Give it a moment. Everything already saved lands here.")
-                } actions: {
+                EmptyState(
+                    title: partnerFirstName.map { "\($0)\u{2019}s saves are on the way" } ?? "Your list is on the way",
+                    message: "Give it a moment. Everything already saved lands here.",
+                    glyph: "arrow.triangle.2.circlepath"
+                ) {
                     ProgressView()
                 }
                 .padding(.top, 40)
@@ -1109,49 +1106,6 @@ struct LibraryView: View {
     }
 
     // MARK: - Empty states
-
-    /// A title and a line under it, in the brand's type instead of a system
-    /// placeholder, aligned to the cards' leading edge. A chosen filter
-    /// chip's glyph sits above.
-    private struct EmptyState<Actions: View>: View {
-        let title: String
-        let message: String
-        var glyph: String? = nil
-        @ViewBuilder var actions: () -> Actions
-
-        init(title: String, message: String, glyph: String? = nil,
-             @ViewBuilder actions: @escaping () -> Actions = { EmptyView() }) {
-            self.title = title
-            self.message = message
-            self.glyph = glyph
-            self.actions = actions
-        }
-
-        var body: some View {
-            VStack(alignment: .leading, spacing: 14) {
-                if let glyph {
-                    Image(systemName: glyph)
-                        .font(.system(size: 34, weight: .medium))
-                        .foregroundStyle(AppBackground.ink.opacity(0.55))
-                        .frame(height: 56)
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(title)
-                        .font(.displayBold(.card))
-                        .foregroundStyle(AppBackground.ink)
-                    Text(message)
-                        .font(.subheadline)
-                        .foregroundStyle(AppBackground.secondaryInk)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .multilineTextAlignment(.leading)
-                actions()
-                    .padding(.top, 2)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 12)
-        }
-    }
 
     /// Nothing saved in either tab yet: most likely straight out of the
     /// first run without adding anything.

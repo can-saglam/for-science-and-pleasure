@@ -201,7 +201,7 @@ struct ItemDetailView: View {
                             }
                         } label: {
                             if onClose != nil {
-                                Image(systemName: "xmark")
+                                SheetCloseGlyph()
                             } else {
                                 Text("Cancel").font(.subheadline)
                             }
@@ -250,16 +250,11 @@ struct ItemDetailView: View {
                 .keptVisible(.high)
                 // Beside the list there's nothing to close: picking another
                 // save replaces this one, as in Mail.
+                // The detail keeps the system toolbar: its More menu and
+                // the edit mode's Cancel and Done live there, and in the
+                // side pane they line up with the side bar.
                 if onClose == nil {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            Haptics.tap()
-                            close()
-                        } label: {
-                            Image(systemName: "xmark")
-                        }
-                        .accessibilityLabel("Close")
-                    }
+                    SheetCloseToolbarItem { close() }
                 }
             }
         }

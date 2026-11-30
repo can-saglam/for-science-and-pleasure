@@ -244,6 +244,7 @@ struct SettingsView: View {
                 }
             }
         }
+        .environment(\.closeSettings, dismiss)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .onDisappear(perform: syncAppIcon)
@@ -295,16 +296,10 @@ struct SettingsView: View {
                     .font(.footnote)
                     .foregroundStyle(AppBackground.secondaryInk)
                     .multilineTextAlignment(.center)
-                Button {
+                PrimaryButton("Sign in") {
                     Haptics.tap()
                     showAuth = true
-                } label: {
-                    Text("Sign in")
-                        .fontWeight(.semibold)
-                        .frame(maxWidth: .infinity)
                 }
-                .prominentGlass()
-                .controlSize(.large)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12)
@@ -979,6 +974,7 @@ private extension View {
 private struct SettingsPageChrome: ViewModifier {
     let title: String?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.closeSettings) private var closeSettings
     @State private var themes = ThemeStore.shared
 
     func body(content: Content) -> some View {
@@ -987,26 +983,13 @@ private struct SettingsPageChrome: ViewModifier {
             .appBackground(AppBackground.sheet)
             .appColorScheme()
             .tint(themes.current.ink)
-            .navigationTitle(title ?? "")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if let title {
-                    ToolbarItem(placement: .principal) {
-                        Text(title)
-                            .font(.displayBold(.compact))
-                            .foregroundStyle(AppBackground.ink)
-                            .accessibilityAddTraits(.isHeader)
-                    }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        Haptics.tap()
-                        dismiss()
-                    } label: {
-                        Image(systemName: "xmark")
-                    }
-                    .accessibilityLabel("Close")
-                }
-            }
+            // On a pushed page `dismiss` only goes back a page; the close
+            // button closes Settings, as it does on the first page.
+            .pageTitle(title) { (closeSettings ?? dismiss)() }
     }
+}
+
+private extension EnvironmentValues {
+    /// Closes the Settings sheet from any page pushed inside it.
+    @Entry var closeSettings: DismissAction?
 }

@@ -741,36 +741,3 @@ struct ItemCardRow: View {
         item.softDelete()
     }
 }
-
-/// Muted section headers shared by the card lists.
-struct SectionHeader: View {
-    let title: String
-    var count: Int? = nil
-
-    // Title and count on the theme's own ink levels, not the system
-    // `.secondary` / `.tertiary` pair: those resolve to a different grey
-    // per theme, so the count sometimes came out *brighter* than its
-    // title, or on the darker themes all but vanished.
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .foregroundStyle(AppBackground.secondaryInk)
-            if let count {
-                // Rolls 3 → 2 as a card leaves, instead of flickering.
-                Text("\(count)")
-                    .foregroundStyle(AppBackground.tertiaryInk)
-                    .monospacedDigit()
-                    .contentTransition(.numericText(countsDown: true))
-                    .animation(.snappy, value: count)
-            }
-        }
-        .font(.footnote.weight(.semibold))
-        .padding(.leading, 4)
-        .padding(.top, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // So the headings rotor jumps section to section.
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
-}

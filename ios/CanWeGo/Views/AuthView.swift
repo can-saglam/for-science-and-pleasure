@@ -55,22 +55,10 @@ struct AuthView: View {
     }
 
     private var closeButton: some View {
-        Button {
-            Haptics.tap()
-            dismiss()
-        } label: {
-            Image(systemName: "xmark")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(AppBackground.ink)
-                .frame(width: 44, height: 44)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .accessibilityLabel("Close")
-        .padding(.top, 12)
-        .padding(.trailing, 20)
-        .disabled(busy)
+        SheetCloseButton { dismiss() }
+            .padding(.top, SheetInset.close)
+            .padding(.trailing, SheetInset.close)
+            .disabled(busy)
     }
 
     private func finishApple(_ result: Result<ASAuthorization, Error>) async {

@@ -142,8 +142,6 @@ struct OnboardingView: View {
     @State var tickedPicks: [ParseClient.Suggestion] = []
     /// The ticked picks once saved, shown as cards before moving on.
     @State var savedPicks: [Item] = []
-    /// Each fan card's measured height, by its fan key plus index.
-    @State var cardHeights: [Int: CGFloat] = [:]
     /// Saved picks whose pages are still being read.
     @State var reading: Set<UUID> = []
 
@@ -161,14 +159,9 @@ struct OnboardingView: View {
 
     // Welcome
     @State var legal: LegalPage?
-    @State var drift = false
     /// The joined page's fan of the group's own saves, dealt on arrival.
     @State var joinedDealt = false
     @State var savedDealt = false
-    /// A finger on one of the fan's cards: how far it's been pulled from
-    /// its seat, and which one is up off the table.
-    @State var pulled: [Int: CGSize] = [:]
-    @State var lifted: Int?
 
     @State var busy = false
     @State var pageWidth: CGFloat = 402
@@ -379,26 +372,10 @@ struct OnboardingView: View {
     }
 
     var closeButton: some View {
-        VStack {
-            HStack {
-                Spacer()
-                Button {
-                    Haptics.tap()
-                    finish()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.body.weight(.semibold))
-                        .frame(width: 44, height: 44)
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel("Close preview")
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 28)
-        .padding(.top, 12)
+        SheetCloseButton(label: "Close preview") { finish() }
+            .padding(.top, SheetInset.close)
+            .padding(.trailing, SheetInset.close)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
     }
 
     /// Back · dots · forward. Everything that moves the flow lives here.

@@ -29,13 +29,10 @@ struct BusyDaySheet: View {
             if !cards.isEmpty {
                 CardFan(cards: cards, dealt: dealt)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 190)
                     .padding(.top, 70)
                     .accessibilityHidden(true)
             }
-            Text("Busy day!")
-                .font(.displayBold(.hero))
-                .accessibilityAddTraits(.isHeader)
+            MomentTitle("Busy day!")
                 .padding(.top, cards.isEmpty ? 76 : 18)
             Text("That\u{2019}s \(PlusPaywall.spelled(DailyCap.plus)) new things today, the most anyone can add in a day. We\u{2019}ll keep this one and add it first thing tomorrow.")
                 .font(.subheadline)
@@ -44,18 +41,11 @@ struct BusyDaySheet: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)
-            Button {
+            PrimaryButton("Save for tomorrow") {
                 Haptics.success()
                 onLater?()
                 dismiss()
-            } label: {
-                Text("Save for tomorrow")
-                    .font(.headline)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
             }
-            .prominentGlass()
-            .controlSize(.large)
             .padding(.top, 26)
         }
         .padding(.horizontal, 24)
@@ -63,23 +53,7 @@ struct BusyDaySheet: View {
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fitted = $0 }
         .frame(maxHeight: .infinity, alignment: .top)
-        .overlay(alignment: .topTrailing) {
-            Button {
-                Haptics.tap()
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(AppBackground.ink)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .circle)
-            .accessibilityLabel("Close")
-            .padding(.top, 24)
-            .padding(.trailing, 20)
-        }
+        .momentClose { dismiss() }
         .foregroundStyle(AppBackground.ink)
         .background { ThemeFill(color: AppBackground.sheet) }
         .presentationDetents([typeSize.isAccessibilitySize ? .large : .height(fitted)])
