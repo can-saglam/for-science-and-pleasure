@@ -35,8 +35,8 @@ extension OnboardingView {
                 headline("Welcome back.")
                 lede("Your session expired. Sign in again to keep syncing. Everything you saved is still here.")
             } else {
-                headline("Better together.")
-                lede("One list with the people you go out with, instead of links lost in the group chat.")
+                headline("One list for the two of you.")
+                lede("Everything you want to go to with the people you go out with, instead of links lost in the group chat.")
             }
             if needsSignIn || unreachable || signingIn || preview || auth.signedIn {
                 signInBlock

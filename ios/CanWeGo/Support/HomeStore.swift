@@ -193,7 +193,7 @@ final class HomeStore {
     func save(_ next: Home) async -> String? {
         guard let groupId = GroupStore.shared.card?.groupId,
               let jwt = try? await SupabaseAuth.shared.validToken()
-        else { return "Couldn\u{2019}t reach your group. Try again once you\u{2019}re online." }
+        else { return "Couldn\u{2019}t reach your list. Try again once you\u{2019}re online." }
         var request = URLRequest(
             url: SupabaseAuth.baseURL
                 .appending(path: "rest/v1/groups")

@@ -99,7 +99,7 @@ enum SpotlightIndex {
         if let plan = item.upcomingPlan, let day = DayString.text(plan, long) {
             lines.append("Planned for \(day)\(item.planTime.map { " at \($0)" } ?? "").")
         }
-        if item.isDone { lines.append("Been already.") } else if item.isMissed { lines.append("Missed.") }
+        if item.isDone { lines.append("\(Voice.didGo).") } else if item.isMissed { lines.append("Missed.") }
         if let price = item.price { lines.append("Price: \(price).") }
         if let saver = MembersStore.shared.saverName(for: item) { lines.append("Saved by \(saver).") }
         if let summary = item.summary { lines.append(summary) }

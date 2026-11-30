@@ -58,7 +58,7 @@ enum AppleSignIn {
               let identityToken = String(data: tokenData, encoding: .utf8),
               let nonce = pending
         else {
-            throw Failure(message: "Apple didn't return a sign-in token. Please try again.")
+            throw Failure(message: "Apple didn\u{2019}t return a sign-in token. Please try again.")
         }
 
         try await SupabaseAuth.shared.signInWithApple(
@@ -112,11 +112,11 @@ enum AppleSignIn {
                 // Apple Account on the device, or an account that is
                 // signed in but still has "Update Apple Account Settings"
                 // waiting. The system sheet has already said which.
-                return "Apple couldn't start the sign-in. Finish any Apple Account update in Settings, then try again."
+                return "Apple couldn\u{2019}t start the sign-in. Finish any Apple Account update in Settings, then try again."
             case .notInteractive:
                 return "Sign in with Apple needs the screen. Please try again."
             default:
-                return "Apple couldn't complete the sign-in. Please try again."
+                return "Apple couldn\u{2019}t complete the sign-in. Please try again."
             }
         }
         return SyncProblem(error).message

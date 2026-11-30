@@ -403,6 +403,11 @@ struct LibraryView: View {
 
     /// Been and Missed woven together, most recent first — done things by
     /// when you went, missed things by when they ended.
+    /// Named for what it mostly holds: the saves you went to, with the
+    /// missed ones one tap away under All. Only missed: it says so.
+    private var archiveTitle: String { been.isEmpty ? "Missed" : Voice.didGoSection }
+    private var archiveCount: Int { been.isEmpty ? missed.count : been.count }
+
     private var archiveAll: [Item] {
         (been + missed).sorted {
             archiveDate($0) != archiveDate($1)
@@ -842,7 +847,7 @@ struct LibraryView: View {
                 }
         )
         .accessibilityElement(children: .combine)
-        .accessibilityHint(syncStatus.problem?.message ?? "You're online, but the server hasn't answered since.")
+        .accessibilityHint(syncStatus.problem?.message ?? "You\u{2019}re online, but the server hasn\u{2019}t answered since.")
         .accessibilityAction(named: "Dismiss") { dismissStaleBanner() }
     }
 
@@ -954,7 +959,7 @@ struct LibraryView: View {
             if visible.isEmpty && been.isEmpty && missed.isEmpty && base.isEmpty && awaitingFirstPull {
                 ContentUnavailableView {
                     Label(
-                        partnerFirstName.map { "\($0)'s saves are on the way" } ?? "Your library is on the way",
+                        partnerFirstName.map { "\($0)\u{2019}s saves are on the way" } ?? "Your list is on the way",
                         systemImage: "arrow.triangle.2.circlepath"
                     )
                 } description: {
@@ -1029,7 +1034,7 @@ struct LibraryView: View {
             if let problem = SyncStatus.shared.problem {
                 let offline = problem.status == 0
                 showRefreshNotice(
-                    offline ? "Couldn't refresh. Check your connection" : "Refreshed, but not everything synced",
+                    offline ? "Couldn\u{2019}t refresh. Check your connection" : "Refreshed, but not everything synced",
                     icon: offline ? "wifi.slash" : "exclamationmark.arrow.trianglehead.2.clockwise.rotate.90"
                 )
             } else {
@@ -1150,7 +1155,7 @@ struct LibraryView: View {
     /// Nothing saved in either tab yet: most likely straight out of the
     /// first run without adding anything.
     private var firstTitle: String {
-        kind == Item.Kind.place ? "Where do you keep meaning to go?" : "What's the first thing you'd go to?"
+        kind == Item.Kind.place ? "Where do you keep meaning to go?" : "What\u{2019}s the first thing you\u{2019}d go to?"
     }
 
     private var firstPrompt: String {
@@ -1359,8 +1364,8 @@ struct LibraryView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text("Archive")
-                    Text("\(archiveAll.count)")
+                    Text(archiveTitle)
+                    Text("\(archiveCount)")
                         .foregroundStyle(AppBackground.ink.opacity(SectionHeader.countOpacity))
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -1377,7 +1382,7 @@ struct LibraryView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Archive, \(archiveAll.count)")
+            .accessibilityLabel("\(archiveTitle), \(archiveCount)")
             .accessibilityHint(archiveOpen ? "Collapse" : "Expand")
             .accessibilityAddTraits(.isButton)
             .frame(minHeight: 44)

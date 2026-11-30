@@ -13,7 +13,7 @@ struct ShareTip: Tip {
 
     var title: Text { Text("Save from anywhere") }
     var message: Text? {
-        Text("In Safari or any app, tap Share, then Can We Go? The first time, it's under More in the share sheet.")
+        Text("In Safari or any app, tap Share, then Can We Go? The first time, it\u{2019}s under More in the share sheet.")
     }
     var image: Image? { Image(systemName: "square.and.arrow.up") }
 

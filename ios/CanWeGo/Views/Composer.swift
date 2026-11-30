@@ -49,7 +49,7 @@ struct Composer: View {
         "The bakery from that TikTok",
         "A play, a talk, a market",
         "Somewhere from Google Maps",
-        "A film's last screening",
+        "A film\u{2019}s last screening",
         "That bar a friend swears by",
     ]
 

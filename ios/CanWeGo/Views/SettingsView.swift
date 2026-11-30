@@ -473,7 +473,7 @@ struct SettingsView: View {
                     .foregroundStyle(AppBackground.secondaryInk)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Live Activities are off for Can We Go in iPhone Settings.")
+                    Text("Live Activities are off for Can We Go? in iPhone Settings.")
                         .font(.footnote)
                         .foregroundStyle(AppBackground.secondaryInk)
                     Button("Open Settings") {
@@ -693,7 +693,7 @@ struct SettingsView: View {
         } message: {
             Text(deleteAccountCopy)
         }
-        .alert("Couldn't delete the account", isPresented: Binding(
+        .alert("Couldn\u{2019}t delete the account", isPresented: Binding(
             get: { deleteError != nil },
             set: { if !$0 { deleteError = nil } }
         )) {
@@ -785,7 +785,7 @@ struct SettingsView: View {
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Choose a calendar. iOS will ask to let Can We Go see your calendars.")
+            .accessibilityHint("Choose a calendar. Your iPhone will ask to let Can We Go? see your calendars.")
             .frame(minHeight: 34)
             .listRowInsets(.vertical, 9)
         }

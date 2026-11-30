@@ -57,7 +57,7 @@ enum DuplicateFinder {
         let who = mine ? "You" : (MembersStore.shared.saverName(for: existing) ?? "Someone")
         let when = existing.createdAt.formatted(.relative(presentation: .named))
         var line = "\(who) saved this \(when)."
-        if existing.isDone { line += " It's in \(Voice.didGoSection)." }
+        if existing.isDone { line += " It\u{2019}s in \(Voice.didGoSection)." }
         return line
     }
 }

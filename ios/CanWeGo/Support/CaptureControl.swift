@@ -5,7 +5,7 @@ import Foundation
 /// on a new save. The widget extension declares the same intent so its
 /// control can name it; opening the app, it always runs here.
 struct AddSaveControlIntent: AppIntent {
-    static let title: LocalizedStringResource = "Add to Can We Go"
+    static let title: LocalizedStringResource = "Add to Can We Go?"
     static let description = IntentDescription("Opens Can We Go ready to add something.")
     static let supportedModes: IntentModes = .foreground
 

@@ -177,7 +177,7 @@ struct CaptureView: View {
                 Button(draft == nil ? "Stop and close" : "Discard", role: .destructive) { dismiss() }
                 Button(draft == nil ? "Keep reading" : "Keep it", role: .cancel) {}
             } message: {
-                Text(draft == nil ? "It's still being looked up. Closing stops it." : "The card goes away. Nothing is saved.")
+                Text(draft == nil ? "It\u{2019}s still being looked up. Closing stops it." : "The card goes away. Nothing is saved.")
             }
             // The wash at the top: a faint breath of ink while the parser
             // reads, which turns into the card's own colour as it lands —
@@ -308,7 +308,7 @@ struct CaptureView: View {
         // becomes Save — no second copy of the input.
         if offlineMode {
             Label(
-                saved ? "Saved. It'll be finished when you're back online." : "You're offline. Save it now and it'll be finished when you're back.",
+                saved ? "Saved. It\u{2019}ll be finished when you\u{2019}re back online." : "You\u{2019}re offline. Save it now and it\u{2019}ll be finished when you\u{2019}re back.",
                 systemImage: saved ? "checkmark" : "wifi.slash"
             )
             .font(.footnote.weight(.semibold))

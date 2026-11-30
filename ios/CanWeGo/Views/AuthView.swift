@@ -17,7 +17,7 @@ struct AuthView: View {
                     LogoTitle(height: 46)
                     Text(auth.sessionExpired
                          ? "Your session expired. Sign in again to keep syncing. Everything you saved is still here."
-                         : "Sign in with Apple to start a library, or open the one you already have.")
+                         : "Sign in with Apple to start a list, or open the one you already have.")
                         .font(.subheadline)
                         .foregroundStyle(AppBackground.secondaryInk)
                         .multilineTextAlignment(.center)

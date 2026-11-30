@@ -62,7 +62,7 @@ struct CaptureEntity: AppEntity {
 
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(
-            title: "Save to Can We Go",
+            title: "Save to Can We Go?",
             subtitle: "Look it up and add it to your saves",
             image: VisualCapture.thumbnail(id).map { .init(data: $0) } ?? .init(systemName: "plus.circle")
         )

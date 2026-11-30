@@ -292,7 +292,7 @@ struct ShareView: View {
         let original = SavedURLIndex.id(for: extractedURL)
             .flatMap { URL(string: "canwego://item/\($0.uuidString)") }
         return DuplicateStrip(
-            line: "Already in your library",
+            line: "Already on your list",
             open: original.map { url in { extensionContext?.open(url) { _ in complete() } } }
         )
     }

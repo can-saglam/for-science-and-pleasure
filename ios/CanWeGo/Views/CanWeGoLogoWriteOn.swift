@@ -169,7 +169,7 @@ struct CanWeGoLogoWriteOn: View {
         }
         .aspectRatio(CanWeGoLogoData.viewBoxWidth / CanWeGoLogoData.viewBoxHeight, contentMode: .fit)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("CanWeGo?")
+        .accessibilityLabel("Can We Go?")
         .accessibilityAddTraits(.isHeader)
         .task(id: replayTrigger) {
             if reduceMotion || !animates {

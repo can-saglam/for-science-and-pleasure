@@ -5,7 +5,7 @@ import SwiftUI
 /// Opens a save in the app: the same route a reminder tap takes, so a cold
 /// start and a running app both land on it.
 struct OpenSaveIntent: OpenIntent {
-    static let title: LocalizedStringResource = "Open Save"
+    static let title: LocalizedStringResource = "Open a Save"
     static let description = IntentDescription("Opens one of your saves in Can We Go.")
 
     @Parameter(title: "Save")
@@ -28,13 +28,13 @@ struct OpenSaveIntent: OpenIntent {
 /// "What's on this weekend?" Answers from the library, out loud, and hands
 /// the saves on to whatever comes next in a shortcut.
 struct WhatsOnIntent: AppIntent {
-    static let title: LocalizedStringResource = "What's On"
+    static let title: LocalizedStringResource = "What\u{2019}s On"
     static let description = IntentDescription("Lists the saved events that are on today, this weekend, this week, or closing soon.")
     @Parameter(title: "When", default: .weekend)
     var period: SavePeriod
 
     static var parameterSummary: some ParameterSummary {
-        Summary("What's on \(\.$period)")
+        Summary("What\u{2019}s on \(\.$period)")
     }
 
     init() {}
@@ -101,7 +101,7 @@ struct WhatsOnIntent: AppIntent {
 
 /// "What's closing soon?" on its own, so the phrase needs no follow-up.
 struct ClosingSoonIntent: AppIntent {
-    static let title: LocalizedStringResource = "What's Closing Soon"
+    static let title: LocalizedStringResource = "What\u{2019}s Closing Soon"
     static let description = IntentDescription("Lists the saved exhibitions and runs that close in the next three weeks.")
     init() {}
 
@@ -175,12 +175,12 @@ enum Siri {
 /// included) the next time it's on screen, or straight away if it is.
 struct SaveLinkIntent: AppIntent {
     static let title: LocalizedStringResource = "Save a Link"
-    static let description = IntentDescription("Looks up a link and adds it to your saves, like sharing it to Can We Go.")
+    static let description = IntentDescription("Looks up a link and adds it to your saves, the same as sharing it to Can We Go? from another app.")
     @Parameter(title: "Link")
     var link: URL
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Save \(\.$link) to Can We Go")
+        Summary("Save \(\.$link) to Can We Go?")
     }
 
     init() {}
@@ -194,7 +194,7 @@ struct SaveLinkIntent: AppIntent {
             throw SaveIntentError.notALink
         }
         if SavedURLIndex.contains(link.absoluteString) {
-            return .result(dialog: "That one's already in your saves.")
+            return .result(dialog: "That one\u{2019}s already in your saves.")
         }
         let card: ParseClient.Card
         do {
@@ -216,13 +216,13 @@ struct SaveLinkIntent: AppIntent {
 /// description up the way the composer does typed text, reads back what it
 /// found, and on a yes parks it in the inbox like a shared link.
 struct AddToLibraryIntent: AppIntent {
-    static let title: LocalizedStringResource = "Add to Can We Go"
+    static let title: LocalizedStringResource = "Add to Can We Go?"
     static let description = IntentDescription("Looks up an event or place from a description, like \u{201c}the new Anish Kapoor show at the Hayward\u{201d}, and adds it to your saves.")
     @Parameter(title: "What", requestValueDialog: "What should I add?")
     var what: String
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Add \(\.$what) to Can We Go")
+        Summary("Add \(\.$what) to Can We Go?")
     }
 
     init() {}
@@ -510,8 +510,8 @@ enum SaveIntentError: Error, CustomLocalizedStringResourceConvertible {
 
     var localizedStringResource: LocalizedStringResource {
         switch self {
-        case .signedOut: "Sign in to Can We Go first."
-        case .notALink: "That isn't a web link."
+        case .signedOut: "Sign in to Can We Go? first."
+        case .notALink: "That isn\u{2019}t a web link."
         case .nothingAsked: "Tell me what to add, like \u{201c}the new Anish Kapoor show at the Hayward\u{201d}."
         case .lookup(let why): "\(why)"
         case .tooSlow: "That\u{2019}s taking too long to look up. Try again in a moment, or add it in the app."
@@ -534,7 +534,7 @@ struct CanWeGoShortcuts: AppShortcutsProvider {
                 "What have we saved for \(\.$period) in \(.applicationName)",
                 "What's on in \(.applicationName)",
             ],
-            shortTitle: "What's On",
+            shortTitle: "What\u{2019}s On",
             systemImageName: "calendar"
         )
         AppShortcut(

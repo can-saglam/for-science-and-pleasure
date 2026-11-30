@@ -28,7 +28,7 @@ struct UpdateRequiredView: View {
                     .foregroundStyle(AppBackground.ink)
                     .padding(.bottom, 10)
 
-                Text("This version of Can We Go? can't keep your list in step any more. Update to carry on where you left off. Nothing you've saved is lost.")
+                Text("This version of Can We Go? can\u{2019}t keep your list in step any more. Update to carry on where you left off. Nothing you\u{2019}ve saved is lost.")
                     .font(.subheadline)
                     .foregroundStyle(AppBackground.ink.opacity(0.7))
                     .multilineTextAlignment(.center)

@@ -56,7 +56,7 @@ struct JoinSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .appBackground(AppBackground.sheet)
-            .sheetTitle("Join a library") {
+            .sheetTitle("Join a list") {
                 dismiss()
             }
             .disabled(joining)
@@ -82,7 +82,7 @@ struct JoinSheet: View {
         }
         .sheet(isPresented: $showPlus) { PlusPaywall(reason: .seats) }
         .alert(
-            "You\u{2019}ve joined \(joinedName ?? "the group")",
+            "You\u{2019}ve joined \(joinedName ?? "the list")",
             isPresented: Binding(
                 get: { joinedName != nil },
                 set: { if !$0 { joinedName = nil; dismiss() } }
@@ -90,7 +90,7 @@ struct JoinSheet: View {
         ) {
             Button("OK") { dismiss() }
         } message: {
-            Text("Their saves are in your library now.")
+            Text("Their saves are on your list now.")
         }
     }
 
@@ -98,7 +98,7 @@ struct JoinSheet: View {
 
     private var field: some View {
         VStack(spacing: 12) {
-            Text("Tap the invite link they sent you, or type their code here. Anyone in the library can send one from Invite in their Settings.")
+            Text("Tap the invite link they sent you, or type their code here. Anyone on the list can send one from Invite in their Settings.")
                 .font(.subheadline)
                 .foregroundStyle(AppBackground.ink.opacity(0.72))
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -189,7 +189,7 @@ struct JoinSheet: View {
                     }
                 } label: {
                     HStack {
-                        Text(inSharedGroup ? "Leave this group and join" : "Join")
+                        Text(inSharedGroup ? "Leave this list and join" : "Join")
                         if joining { ProgressView() }
                     }
                     .font(.subheadline.weight(.semibold))
@@ -198,7 +198,7 @@ struct JoinSheet: View {
                 .prominentGlass()
                 .controlSize(.large)
                 .confirmationDialog(
-                    "Keep a copy of this group\u{2019}s saves?",
+                    "Keep a copy of this list\u{2019}s saves?",
                     isPresented: $confirmLeave,
                     titleVisibility: .visible
                 ) {
@@ -228,7 +228,7 @@ struct JoinSheet: View {
                     Haptics.tap()
                     dismiss()
                 } label: {
-                    Text("Back to your library")
+                    Text("Back to your list")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.glass)
@@ -278,10 +278,10 @@ struct JoinSheet: View {
             _ = try await group.join(code: code, keepCopy: keepCopy)
             let landed = await SupabaseSync.replaceLibrary(context: context)
             guard landed else {
-                throw MembershipError(message: "You're in the group, but this phone couldn't refresh the library. Try again once you're online.")
+                throw MembershipError(message: "You\u{2019}re in, but this phone couldn\u{2019}t update the list. Try again once you\u{2019}re online.")
             }
             Haptics.success()
-            joinedName = preview?.name ?? group.card?.name ?? "the group"
+            joinedName = preview?.name ?? group.card?.name ?? "the list"
         } catch {
             note = (error as? MembershipError)?.message ?? SyncProblem(error).message
             preview = nil

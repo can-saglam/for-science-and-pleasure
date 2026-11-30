@@ -217,11 +217,11 @@ enum ParseClient {
     private static func friendly(status: Int, serverMessage: String?) -> String {
         switch status {
         case 422:
-            return serverMessage ?? "Couldn't make sense of that one."
+            return serverMessage ?? "Couldn\u{2019}t make sense of that one."
         case 400:
             return "Paste a link, some text, or add a screenshot first."
         case 401, 403:
-            return "You're signed out. Sign in again from Settings."
+            return "You\u{2019}re signed out. Sign in again from Settings."
         case 413:
             return "That photo is too big. Try a smaller screenshot."
         case 429:
@@ -229,7 +229,7 @@ enum ParseClient {
         case 500...:
             return "The server tripped over that one. Try again in a moment."
         default:
-            return "Couldn't read that one. Try again in a moment."
+            return "Couldn\u{2019}t read that one. Try again in a moment."
         }
     }
 

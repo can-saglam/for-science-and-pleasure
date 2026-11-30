@@ -265,7 +265,7 @@ struct ContentView: View {
         .alert("This save was removed", isPresented: $goneItem) {
             Button("OK") {}
         } message: {
-            Text("One of you deleted it since, so there's nothing left to open. Everything else is where you left it.")
+            Text("One of you deleted it since, so there\u{2019}s nothing left to open. Everything else is where you left it.")
         }
         // The card says this account is in a different group from the one
         // the local library was pulled for (someone joined or left from
@@ -275,7 +275,7 @@ struct ContentView: View {
         }
         // …and it says so, once, after the new library has landed.
         .alert(
-            "Now showing \u{201c}\(syncStatus.librarySwappedTo ?? "your group")\u{201d}",
+            "Now showing \u{201c}\(syncStatus.librarySwappedTo ?? "your list")\u{201d}",
             isPresented: Binding(
                 get: { syncStatus.librarySwappedTo != nil },
                 set: { if !$0 { syncStatus.librarySwappedTo = nil } }
@@ -283,7 +283,7 @@ struct ContentView: View {
         ) {
             Button("OK") {}
         } message: {
-            Text("Your saves now come from this group. See who\u{2019}s in it under Settings.")
+            Text("Your saves now come from this list. See who\u{2019}s on it in Settings.")
         }
         // The library is about to be replaced — close anything showing an item.
         .onReceive(NotificationCenter.default.publisher(for: .cwgLibraryWillSwap)) { _ in
@@ -471,7 +471,7 @@ struct ContentView: View {
                     ProgressView()
                         .controlSize(.large)
                         .tint(AppBackground.ink)
-                    Text("Pulling your shared library…")
+                    Text("Pulling your shared list…")
                         .font(.subheadline)
                         .foregroundStyle(AppBackground.secondaryInk)
                 }
@@ -483,7 +483,7 @@ struct ContentView: View {
                     Image(systemName: problem.status == 0 ? "wifi.slash" : "exclamationmark.icloud")
                         .font(.title2)
                         .foregroundStyle(AppBackground.secondaryInk)
-                    Text("Couldn't load your library")
+                    Text("Couldn\u{2019}t load your list")
                         .font(.headline)
                     Text(problem.message)
                         .font(.subheadline)

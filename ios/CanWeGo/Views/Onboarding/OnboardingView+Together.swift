@@ -147,7 +147,7 @@ extension OnboardingView {
         slab {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .center) {
-                    Text(joined ? "You're in with" : "You'll be joining")
+                    Text(joined ? "You\u{2019}re in with" : "You\u{2019}ll be joining")
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(AppBackground.secondaryInk)
                     Spacer(minLength: 8)
@@ -168,7 +168,7 @@ extension OnboardingView {
                     }
                 }
                 if joined {
-                    Label("You're in", systemImage: "checkmark.circle.fill")
+                    Label("You\u{2019}re in", systemImage: "checkmark.circle.fill")
                         .font(.footnote.weight(.medium))
                 } else if !p.canJoin {
                     Text(p.message())
@@ -273,7 +273,7 @@ extension OnboardingView {
             Haptics.tap()
         } catch {
             guard self.code == code else { return }
-            note = "Couldn't look that code up. Check the connection and try again."
+            note = "Couldn\u{2019}t look that code up. Check the connection and try again."
         }
     }
 
@@ -296,7 +296,7 @@ extension OnboardingView {
         focus = nil
         do {
             guard await SupabaseSync.flush(context: context) else {
-                note = "Couldn't sync your latest edits. Try again once you're back online."
+                note = "Couldn\u{2019}t sync your latest edits. Try again once you\u{2019}re back online."
                 return
             }
             _ = try await group.join(code: code, keepCopy: false)
@@ -317,7 +317,7 @@ extension OnboardingView {
             if OnboardingGate.hasHome { drop(.home) }
             showJoined()
         } catch {
-            note = "Couldn't join. \(SyncProblem(error).message)"
+            note = "Couldn\u{2019}t join. \(SyncProblem(error).message)"
         }
     }
 
@@ -367,11 +367,11 @@ extension OnboardingView {
 
     var joinedPage: some View {
         VStack(alignment: .leading, spacing: 18) {
-            headline("You're in.")
+            headline("You\u{2019}re in.")
             if groupCards.isEmpty {
                 lede(groupmates.count > 1
-                     ? "Nothing saved yet — you'll be the first. Anything any of you shares into the app lands here for all of you."
-                     : "Nothing saved yet — you'll be the first. Anything either of you shares into the app lands here for both of you.")
+                     ? "Nothing saved yet — you\u{2019}ll be the first. Anything any of you shares into the app lands here for all of you."
+                     : "Nothing saved yet — you\u{2019}ll be the first. Anything either of you shares into the app lands here for both of you.")
             } else {
                 let who = groupmates.isEmpty ? "they" : Self.listed(groupmates, "and")
                 lede("Some of what \(who) \(groupmates.count > 1 || groupmates.isEmpty ? "have" : "has") saved so far. It\u{2019}s your list now too: edit anything, add anything.")

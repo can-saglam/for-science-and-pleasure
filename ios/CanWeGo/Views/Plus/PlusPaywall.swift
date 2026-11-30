@@ -227,7 +227,7 @@ struct PlusPaywall: View {
     private var title: String {
         if isCovered { return "You\u{2019}ve got Plus" }
         switch reason {
-        case .browsing: return "Plan without limits"
+        case .browsing: return "Keep everything on the list"
         case .seats: return "Bring two more along"
         case .category: return "Room for one more?"
         case .daily: return "That\u{2019}s \(Self.spelled(DailyCap.free)) for today"
@@ -401,7 +401,7 @@ struct PlusPaywall: View {
                     HStack(spacing: 8) {
                         Text(plan.name).font(.headline)
                         if plan.isYearly, let saving = checkout.yearlySaving {
-                            Text("Save \(saving)%")
+                            Text("\(saving)% off")
                                 .font(.caption2.weight(.bold))
                                 .foregroundStyle(AppBackground.base)
                                 .padding(.horizontal, 7)

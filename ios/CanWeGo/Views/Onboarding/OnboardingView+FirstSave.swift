@@ -254,7 +254,7 @@ extension OnboardingView {
             try context.save()
         } catch {
             items.forEach(context.delete)
-            note = items.count == 1 ? "Couldn't save that. Try again." : "Couldn't save those. Try again."
+            note = items.count == 1 ? "Couldn\u{2019}t save that. Try again." : "Couldn\u{2019}t save those. Try again."
             return false
         }
         Haptics.success()

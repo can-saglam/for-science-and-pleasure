@@ -246,7 +246,7 @@ final class GroupStore {
             let who = inviter.map { "ask \($0) for a new one" } ?? "ask for a new one"
             switch status {
             case "ok":
-                return "You\u{2019}ll share one library. Everyone sees and edits everything."
+                return "You\u{2019}ll share one list. Everyone sees and edits everything."
             case "own":
                 return "That\u{2019}s your own invite."
             case "unknown":
@@ -256,11 +256,11 @@ final class GroupStore {
             case "revoked":
                 return "This invite was cancelled. Please \(who)."
             case "full":
-                return "This group already has four people, the most a group can hold."
+                return "This list already has four people, the most a list can hold."
             case "plus_required":
-                return "Free groups have two seats. Plus opens two more."
+                return "Free lists have two seats. Plus opens two more."
             default:
-                return "Something went wrong. Please try again."
+                return "Couldn\u{2019}t do that just now. Try again in a moment."
             }
         }
     }
@@ -383,7 +383,7 @@ final class GroupStore {
             // never something the person can fix by reading a code.
             throw MembershipError(message: status == 401
                 ? "Your session needs a refresh. Sign out and back in."
-                : "Couldn't reach the group service. Please try again.")
+                : "Couldn\u{2019}t reach Can We Go? just now. Try again in a moment.")
         }
         let fields = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         if let code = fields?["error"] as? String {
@@ -395,15 +395,15 @@ final class GroupStore {
     /// The function's outcome codes, in sentences.
     private static func wording(_ code: String) -> String {
         switch code {
-        case "plus_required": return "Free groups have two seats. Plus opens two more."
-        case "full": return "This group already has four people, the most a group can hold."
-        case "already_solo": return "You\u{2019}re the only one left. The library is already yours, so there\u{2019}s nothing to leave."
-        case "no_group": return "Couldn\u{2019}t find your group. Try again in a moment."
+        case "plus_required": return "Free lists have two seats. Plus opens two more."
+        case "full": return "This list already has four people, the most a list can hold."
+        case "already_solo": return "You\u{2019}re the only one left. The list is already yours, so there\u{2019}s nothing to leave."
+        case "no_group": return "Couldn\u{2019}t find your list. Try again in a moment."
         case "unknown": return "That code doesn\u{2019}t match any invite."
         case "expired": return "This invite has expired. Ask for a new one."
         case "revoked": return "This invite was cancelled. Ask for a new one."
         case "own": return "That\u{2019}s your own invite."
-        default: return "Something went wrong. Please try again."
+        default: return "Couldn\u{2019}t do that just now. Try again in a moment."
         }
     }
 }

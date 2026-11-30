@@ -11,7 +11,7 @@ extension OnboardingView {
     var namePage: some View {
         VStack(alignment: .leading, spacing: 18) {
             headline("What should we\ncall you?")
-            lede("First name is plenty. It's how you show up on the things you save: “Added by \(trimmedName.isEmpty ? "you" : trimmedName)”.")
+            lede("First name is plenty. It\u{2019}s how you show up on your list: Added by \(trimmedName.isEmpty ? "Can" : trimmedName).")
 
             slab {
                 TextField("", text: $name, prompt: AppBackground.fieldPrompt("Your first name"))

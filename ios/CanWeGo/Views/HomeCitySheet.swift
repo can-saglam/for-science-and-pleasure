@@ -145,7 +145,7 @@ struct HomeCitySheet: View {
         matches = []
         do {
             guard let request = MKGeocodingRequest(addressString: trimmed) else {
-                note = "Couldn't look that up."
+                note = "Couldn\u{2019}t look that up."
                 return
             }
             request.preferredLocale = HomeStore.namesLocale
@@ -154,7 +154,7 @@ struct HomeCitySheet: View {
                 note = "No city matched “\(trimmed)”. Try the city name on its own."
             }
         } catch {
-            note = "Couldn't look that up. Check the connection and try again."
+            note = "Couldn\u{2019}t look that up. Check the connection and try again."
         }
     }
 

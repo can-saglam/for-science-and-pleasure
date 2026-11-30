@@ -197,7 +197,7 @@ extension OnboardingView {
             if let first = matches.first { pick(first) }
             return
         }
-        note = "Couldn't get a fix. Type your city instead."
+        note = "Couldn\u{2019}t get a fix. Type your city instead."
     }
 
     /// Polls for a location until one arrives or `seconds` pass.
@@ -224,13 +224,13 @@ extension OnboardingView {
     func reverse(_ location: CLLocation) async {
         do {
             guard let request = MKReverseGeocodingRequest(location: location) else {
-                note = "Couldn't read that location."
+                note = "Couldn\u{2019}t read that location."
                 return
             }
             request.preferredLocale = HomeStore.namesLocale
             present(try await request.mapItems)
         } catch {
-            note = "Couldn't read that location. Type your city instead."
+            note = "Couldn\u{2019}t read that location. Type your city instead."
         }
     }
 
@@ -244,7 +244,7 @@ extension OnboardingView {
         picked = nil
         do {
             guard let request = MKGeocodingRequest(addressString: query) else {
-                note = "Couldn't look that up."
+                note = "Couldn\u{2019}t look that up."
                 return
             }
             request.preferredLocale = HomeStore.namesLocale
@@ -255,7 +255,7 @@ extension OnboardingView {
                 pick(only)
             }
         } catch {
-            note = "Couldn't look that up. Check the connection and try again."
+            note = "Couldn\u{2019}t look that up. Check the connection and try again."
         }
     }
 

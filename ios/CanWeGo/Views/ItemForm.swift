@@ -409,7 +409,7 @@ private struct ThumbnailField: View {
 
     private func use(_ pick: PhotosPickerItem) async {
         guard let data = try? await pick.loadTransferable(type: Data.self) else {
-            note = "Couldn't read that photo."
+            note = "Couldn\u{2019}t read that photo."
             return
         }
         await use(data.compressedImageForUpload())
@@ -421,7 +421,7 @@ private struct ThumbnailField: View {
 
     private func use(_ jpeg: Data?) async {
         guard let jpeg else {
-            note = "Couldn't read that photo."
+            note = "Couldn\u{2019}t read that photo."
             return
         }
         uploading = true

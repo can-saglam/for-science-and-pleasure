@@ -84,7 +84,7 @@ extension OnboardingView {
             invite = try await group.invite()
         } catch {
             inviteFailed = true
-            note = "Couldn't make an invite just now. Send one any time from Settings."
+            note = "Couldn\u{2019}t make an invite just now. Send one any time from Settings."
         }
     }
 
@@ -134,12 +134,14 @@ extension OnboardingView {
                    // At the column's full width it fills the open Duo's height.
                    .frame(maxWidth: sideBySide ? 340 : nil)
                    .frame(maxWidth: .infinity)
-                   .padding(.top, 70)
+                   // Clears a two-line headline and its lede, still
+                   // tucking the words over the phone's faded top.
+                   .padding(.top, sideBySide ? 70 : 116)
                 VStack(alignment: .leading, spacing: 8) {
-                    headline("Never miss it.")
+                    headline("We\u{2019}ll tell you before it closes.")
                     lede(partnerName == nil
-                         ? "Pick the day you\u{2019}re going, or ask for a nudge before it closes."
-                         : "Pick the day you\u{2019}re going, or ask for a nudge before it closes. You\u{2019}ll also hear when \(partnerName ?? "someone") adds something.")
+                         ? "Pick a day to go, or ask for a nudge."
+                         : "Pick a day to go, or ask for a nudge. You\u{2019}ll also hear when \(partnerName ?? "someone") adds something.")
                 }
             }
 
@@ -150,7 +152,7 @@ extension OnboardingView {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
                     Link(destination: url) {
                         row("bell.slash", "Notifications are off for this app",
-                            "Turn them on in iOS Settings and pings arrive from then on.")
+                            "Turn them on in iPhone Settings and pings arrive from then on.")
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(14)
                             .background(AppBackground.wash(0.06), in: .rect(cornerRadius: 16))

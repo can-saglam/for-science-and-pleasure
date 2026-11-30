@@ -9,7 +9,7 @@ struct UpNextWidget: Widget {
             UpNextView(entry: entry)
         }
         .configurationDisplayName("Up Next")
-        .description("Today's plan, or what's closing or opening soon.")
+        .description("Today\u{2019}s plan, or what\u{2019}s closing or opening soon.")
         .supportedFamilies([.accessoryRectangular, .accessoryInline])
     }
 }

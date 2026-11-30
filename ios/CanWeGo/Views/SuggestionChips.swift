@@ -12,7 +12,7 @@ struct SuggestionChips: View {
         PickStrip {
             if let finding { FindingChip(city: finding) }
             ForEach(picks) { s in
-                PickChip(pick: s, wide: true, hint: "Adds it to your library") { Self.open(s) }
+                PickChip(pick: s, wide: true, hint: "Adds it to your list") { Self.open(s) }
             }
         }
     }
@@ -38,7 +38,7 @@ struct FindingChip: View {
                 .tint(AppBackground.secondaryInk)
                 .frame(width: side * 0.5)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Finding what's on in \(city)")
+                Text("Finding what\u{2019}s on in \(city)")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(AppBackground.ink)
                 Text("Takes a minute or two")
@@ -57,7 +57,7 @@ struct FindingChip: View {
                 .strokeBorder(AppBackground.ink.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Finding what's on in \(city). Takes a minute or two.")
+        .accessibilityLabel("Finding what\u{2019}s on in \(city). Takes a minute or two.")
     }
 }
 

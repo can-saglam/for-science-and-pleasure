@@ -96,8 +96,8 @@ struct SyncProblem: Error, Equatable {
         if let auth = error as? SupabaseAuth.AuthError {
             self.init(
                 message: auth.status == 0 && auth.message == "Signed out."
-                    ? "You've been signed out. Sign in again from Settings."
-                    : "Couldn't confirm who you are. Try signing in again.",
+                    ? "You\u{2019}ve been signed out. Sign in again from Settings."
+                    : "Couldn\u{2019}t confirm who you are. Try signing in again.",
                 detail: auth.message,
                 status: auth.status
             )
@@ -108,17 +108,17 @@ struct SyncProblem: Error, Equatable {
             case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed, .internationalRoamingOff:
                 self.init(message: "No internet connection.", detail: url.localizedDescription)
             case .timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed:
-                self.init(message: "Couldn't reach the server. It may be down for a moment.", detail: url.localizedDescription)
+                self.init(message: "Couldn\u{2019}t reach the server. It may be down for a moment.", detail: url.localizedDescription)
             default:
-                self.init(message: "Couldn't reach the server.", detail: url.localizedDescription)
+                self.init(message: "Couldn\u{2019}t reach the server.", detail: url.localizedDescription)
             }
             return
         }
         if error is DecodingError || error is EncodingError {
-            self.init(message: "The server sent something this version doesn't understand.", detail: String(describing: error))
+            self.init(message: "The server sent something this version doesn\u{2019}t understand.", detail: String(describing: error))
             return
         }
-        self.init(message: "Something went wrong while syncing.", detail: error.localizedDescription)
+        self.init(message: "Couldn\u{2019}t sync just now. We\u{2019}ll try again.", detail: error.localizedDescription)
     }
 
     init(message: String, detail: String? = nil, status: Int = 0) {

@@ -22,7 +22,7 @@ struct RandomSaveWidget: Widget {
             RandomSaveView(entry: entry)
         }
         .configurationDisplayName("Can We Go?")
-        .description("What's up next, or a save from your list, rotating through the day. Edit it to show only events, places, plans or one category.")
+        .description("What\u{2019}s up next, or a save from your list, rotating through the day. Edit it to show only events, places, plans or one category.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])
         .contentMarginsDisabled()
     }

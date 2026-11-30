@@ -332,7 +332,7 @@ struct PlusPage: View {
                         Text(plan.name)
                             .foregroundStyle(AppBackground.ink)
                         if plan.isYearly, let saving = buyer.yearlySaving {
-                            Text("Save \(saving)%")
+                            Text("\(saving)% off")
                                 .font(.caption2.weight(.bold))
                                 .foregroundStyle(AppBackground.base)
                                 .padding(.horizontal, 7)

@@ -137,7 +137,7 @@ struct SiriSavesCard: View {
                 SiriRow(row: row, large: false)
             }
             if more > 0 {
-                Text("\(more) more in Can We Go")
+                Text("\(more) more in Can We Go?")
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(.secondary)
             }

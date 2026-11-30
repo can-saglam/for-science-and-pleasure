@@ -19,7 +19,7 @@ enum LegalPage: String, Identifiable {
             return text
         }
         return self == .privacy
-            ? "Can We Go? stores the cards you save and who is in your group. We do not sell that or run ads."
+            ? "Can We Go? stores the cards you save and who is on your list. We do not sell that or run ads."
             : "You are responsible for what you save and who you invite."
     }
 }

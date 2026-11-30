@@ -138,7 +138,7 @@ private struct AskLibraryAnswer: View {
         } catch is CancellationError {
         } catch {
             guard !Task.isCancelled else { return }
-            withAnimation(.snappy) { phase = .failed("Couldn't answer that one. Try asking another way.") }
+            withAnimation(.snappy) { phase = .failed("Couldn\u{2019}t answer that one. Try asking another way.") }
         }
     }
 }

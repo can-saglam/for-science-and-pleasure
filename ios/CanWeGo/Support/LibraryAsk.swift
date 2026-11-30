@@ -225,7 +225,7 @@ enum LibraryAsk {
         if let plan = item.upcomingPlan {
             parts.append("Planned for \(spoken(plan))\(item.planTime.map { " at \($0)" } ?? "").")
         }
-        if item.isDone { parts.append("Been already.") }
+        if item.isDone { parts.append("\(Voice.didGo).") }
         if let price = item.price { parts.append("\(price).") }
         if let saver = MembersStore.shared.saverName(for: item) { parts.append("Saved by \(saver).") }
         if let summary = item.summary?.prefix(100) { parts.append("\(summary)…") }

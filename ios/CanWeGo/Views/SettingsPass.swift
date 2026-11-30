@@ -81,7 +81,7 @@ struct ListPass: View {
             if !compact {
                 HStack(alignment: .firstTextBaseline, spacing: 22) {
                     stat("\(saved)", "saved")
-                    stat("\(been)", "been to")
+                    stat("\(been)", Voice.didGo.lowercased())
                     if let since { stat(since, "since") }
                 }
                 .padding(.top, 18)
@@ -148,7 +148,7 @@ struct ListPass: View {
     private var accessibilityLabel: String {
         var parts = [title, city ?? "No city set"]
         if !compact {
-            parts.append("\(saved) saved, \(been) been to")
+            parts.append("\(saved) saved, \(been) \(Voice.didGo.lowercased())")
             if let since { parts.append("since \(since)") }
         }
         return parts.joined(separator: ", ")

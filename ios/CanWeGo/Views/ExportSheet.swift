@@ -69,7 +69,7 @@ struct ExportSheet: View {
                 }
             }
             .appBackground(AppBackground.sheet)
-            .sheetTitle("Export your library") {
+            .sheetTitle("Export your list") {
                 dismiss()
             }
         }

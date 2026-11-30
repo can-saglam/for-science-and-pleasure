@@ -295,7 +295,7 @@ enum SupabaseSync {
             let fresh = cursor == .distantPast
             let group = GroupStore.shared
             guard await group.refresh() else {
-                throw SyncProblem(message: "Couldn\u{2019}t load your group. Try again in a moment.")
+                throw SyncProblem(message: "Couldn\u{2019}t load your list. Try again in a moment.")
             }
             // Whose library is this? Another account's, another group's, or
             // — a store from before ownership was tracked (which may hold
@@ -312,7 +312,7 @@ enum SupabaseSync {
             if fresh || foreign {
                 // Ownership is only ever recorded against a known group.
                 guard group.card != nil else {
-                    throw SyncProblem(message: "Couldn\u{2019}t load your group. Try again in a moment.")
+                    throw SyncProblem(message: "Couldn\u{2019}t load your list. Try again in a moment.")
                 }
             }
             if foreign {
@@ -428,7 +428,7 @@ enum SupabaseSync {
             )
         }
         return SyncProblem(
-            message: "\(title)\(more) couldn't be synced. Editing it will retry.",
+            message: "\(title)\(more) couldn\u{2019}t be synced. Editing it will retry.",
             detail: rejectedDetail
         )
     }
@@ -779,7 +779,7 @@ enum SupabaseSync {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             throw SyncProblem(
-                message: "Changes on this phone haven't reached the server yet.",
+                message: "Changes on this phone haven\u{2019}t reached the server yet.",
                 detail: "Push failed (\(status)): \(String(data: data, encoding: .utf8) ?? "")",
                 status: status
             )
@@ -836,7 +836,7 @@ enum SupabaseSync {
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
             throw SyncProblem(
-                message: "Changes on this phone haven't reached the server yet.",
+                message: "Changes on this phone haven\u{2019}t reached the server yet.",
                 detail: "Push failed (\(status)): \(String(data: data, encoding: .utf8) ?? "")",
                 status: status
             )
@@ -997,7 +997,7 @@ enum SupabaseSync {
             }
             guard status == 200 || status == 206 else {
                 throw SyncProblem(
-                    message: "Couldn't fetch the latest saves.",
+                    message: "Couldn\u{2019}t fetch the latest saves.",
                     detail: "Pull failed (\(status)): \(String(data: data.prefix(300), encoding: .utf8) ?? "")",
                     status: status
                 )
@@ -1020,7 +1020,7 @@ enum SupabaseSync {
             // rather than treat the server as empty or complete.
             if page.served >= pageSize {
                 throw SyncProblem(
-                    message: "Couldn't fetch the latest saves.",
+                    message: "Couldn\u{2019}t fetch the latest saves.",
                     detail: "Pull truncated without a Content-Range."
                 )
             }

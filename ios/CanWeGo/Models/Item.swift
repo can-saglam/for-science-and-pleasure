@@ -469,7 +469,7 @@ extension Item {
         case .lastChance:
             guard let d = daysUntilClose else { return nil }
             // A gig has no "last day" — it just happens today.
-            if d == 0 { return isOneDay ? "Today" : "Last Day" }
+            if d == 0 { return isOneDay ? "Today" : "Last day" }
             return "\(d) day\(d == 1 ? "" : "s") left"
         case .now:
             if let d = daysUntilClose { return "\(Item.friendlySpan(d)) left" }

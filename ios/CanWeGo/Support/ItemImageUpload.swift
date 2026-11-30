@@ -40,8 +40,8 @@ enum ItemImageUpload {
         guard (200..<300).contains(status) else {
             throw ItemImageError(
                 status == 401 || status == 403
-                    ? "You're signed out. Sign in again from Settings."
-                    : "Couldn't upload that photo. Try again in a moment."
+                    ? "You\u{2019}re signed out. Sign in again from Settings."
+                    : "Couldn\u{2019}t upload that photo. Try again in a moment."
             )
         }
 

@@ -53,7 +53,7 @@ struct PlanRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel(item.upcomingPlan == nil ? title : "Going")
             .accessibilityValue(item.planRowText ?? "")
-            .accessibilityHint("Pick the day you're going")
+            .accessibilityHint("Pick the day you\u{2019}re going")
             .sheet(isPresented: $picking) {
                 PlanSheet(item: item)
             }
@@ -887,7 +887,7 @@ struct PlanSheet: View {
                 Text(lockScreen)
             }
             if awayFromHome {
-                Text("Times are in \(homeZoneName) time, the library\u{2019}s home.")
+                Text("Times are in \(homeZoneName) time, your list\u{2019}s home city.")
             }
         }
         .font(.footnote)
