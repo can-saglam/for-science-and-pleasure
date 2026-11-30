@@ -37,6 +37,10 @@ struct BeatDemo: View {
             .frame(width: geo.size.width / scale, height: Self.height, alignment: .topLeading)
             .scaleEffect(scale, anchor: .topLeading)
         }
+        // A picture of the list on a fixed stage, hidden from VoiceOver:
+        // its cards keep their designed size so their words stay inside
+        // them. The page's own words beside it still grow.
+        .dynamicTypeSize(...DynamicTypeSize.large)
         .accessibilityHidden(true)
         .task(id: beat) { await run() }
     }

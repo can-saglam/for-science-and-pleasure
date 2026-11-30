@@ -215,14 +215,16 @@ struct OnboardingView: View {
                 .scrollDismissesKeyboard(.interactively)
                 .scrollIndicators(.hidden)
                 // The pages before sign-in are single screens. The later
-                // pages scroll, so a keyboard can get out of the way.
-                .scrollDisabled(page.isBeat)
+                // pages scroll, so a keyboard can get out of the way. At
+                // accessibility text sizes the words outgrow one screen,
+                // so the first pages scroll too.
+                .scrollDisabled(page.isBeat && !typeSize.isAccessibilitySize)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
             }
             // Open, iPhone Duo is short for its width: the tiles and a code
             // only fit with less air over the bar.
-            .safeAreaPadding(.bottom, page.isBeat ? 0 : sideBySide ? 24 : 84)
+            .safeAreaPadding(.bottom, page.isBeat && !typeSize.isAccessibilitySize ? 0 : sideBySide ? 24 : 84)
             // The demo lives above the pages and follows a slot on each,
             // so its cards carry over from one page to the next.
             .overlayPreferenceValue(DeckSlotKey.self) { slots in
