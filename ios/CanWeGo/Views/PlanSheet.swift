@@ -964,6 +964,7 @@ struct PlanSheet: View {
             PushRegistrar.register()
             #endif
         } else {
+            UndoBin.shared.stashUnplanned(item)
             item.clearPlan()
         }
         item.updatedAt = .now

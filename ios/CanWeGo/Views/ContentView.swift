@@ -368,6 +368,11 @@ struct ContentView: View {
                     undoToast(Voice.didGoTo(done.title)) {
                         undoBin.undoDone(in: context)
                     }
+                }
+                if undoBin.unplanned != nil {
+                    undoToast("Plan removed") {
+                        undoBin.undoUnplan(in: context)
+                    }
                 }            }
             .padding(.horizontal, 24)
             .padding(.bottom, 72)
@@ -377,6 +382,7 @@ struct ContentView: View {
             .animation(reduceMotion ? nil : .snappy, value: undoBin.saved?.id)
             .animation(reduceMotion ? nil : .snappy, value: undoBin.deleted?.id)
             .animation(reduceMotion ? nil : .snappy, value: undoBin.done?.id)
+            .animation(reduceMotion ? nil : .snappy, value: undoBin.unplanned?.id)
         }
         .onChange(of: undoBin.saved?.id) { _, id in
             if id != nil { announceUndo("Saved. Undo available.") }
@@ -718,7 +724,7 @@ struct ContentView: View {
         HStack(spacing: 14) {
             Text(message)
                 .font(.subheadline)
-                .lineLimit(1)
+                .lineLimit(2)
             UndoButton(seconds: UndoBin.window, reduceMotion: reduceMotion) {
                 Haptics.tap()
                 undo()

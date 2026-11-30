@@ -23,6 +23,8 @@ struct ItemDetailView: View {
     /// straight into the live model re-rendered the entire list under the
     /// sheet on every keystroke — that was the intermittent typing lag.
     @State private var scratch: Item?
+    @State private var askDelete: String?
+    @State private var askDiscard = false
     // CWG_DETENT is only set by automated screenshot runs.
     @State private var detent: PresentationDetent =
         ProcessInfo.processInfo.environment["CWG_DETENT"] == "large" ? .large : .medium
@@ -191,8 +193,12 @@ struct ItemDetailView: View {
                         // copy and return to reading untouched.
                         Button {
                             Haptics.tap()
-                            scratch = nil
-                            withAnimation(.snappy) { editing = false }
+                            if hasEdits {
+                                askDiscard = true
+                            } else {
+                                scratch = nil
+                                withAnimation(.snappy) { editing = false }
+                            }
                         } label: {
                             if onClose != nil {
                                 Image(systemName: "xmark")
@@ -224,9 +230,11 @@ struct ItemDetailView: View {
                             Divider()
                             Button(role: .destructive) {
                                 Haptics.tap()
-                                UndoBin.shared.stash(item.snapshot)
-                                item.softDelete()
-                                close()
+                                if let question = MembersStore.shared.deleteQuestion(for: item) {
+                                    askDelete = question
+                                } else {
+                                    deleteAndClose()
+                                }
                             } label: {
                                 Label("Delete", systemImage: "trash")
                             }
@@ -270,10 +278,45 @@ struct ItemDetailView: View {
             if isEditing { detent = .large }
             else { fetchNote = nil }
         }
-        // Swiping the sheet away mid-edit discards, same as Cancel —
-        // edits only ever land through an explicit Done.
+        // Unsaved edits hold the sheet: Cancel asks before throwing them
+        // away, and a swipe can't do it silently.
+        .interactiveDismissDisabled(editing && hasEdits)
+        .confirmationDialog("Discard changes?", isPresented: $askDiscard, titleVisibility: .visible) {
+            Button("Discard", role: .destructive) {
+                scratch = nil
+                withAnimation(.snappy) { editing = false }
+            }
+            Button("Keep editing", role: .cancel) {}
+        }
+        .confirmationDialog(
+            askDelete ?? "",
+            isPresented: Binding(get: { askDelete != nil }, set: { if !$0 { askDelete = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) { deleteAndClose() }
+        }
         // A mid-hold swipe still commits We Did Go — they already tapped.
         .onDisappear { commitDoneIfNeeded() }
+    }
+
+    private func deleteAndClose() {
+        UndoBin.shared.stash(item.snapshot)
+        item.softDelete()
+        close()
+    }
+
+    /// Something typed that Done hasn't saved yet.
+    private var hasEdits: Bool {
+        guard let s = scratch else { return false }
+        let words = s.title != item.title || s.notes != item.notes || s.summary != item.summary
+        let kind = s.kind != item.kind || s.category != item.category || s.price != item.price
+        let place = s.venue != item.venue || s.area != item.area || s.address != item.address
+            || s.lat != item.lat || s.lng != item.lng
+        let dates = s.startsOn != item.startsOn || s.endsOn != item.endsOn
+        let remind = s.reminderOffsetDays != item.reminderOffsetDays || s.reminderAnchor != item.reminderAnchor
+            || s.remindAt != item.remindAt || s.remindTime != item.remindTime
+        let links = s.url != item.url || s.imageUrl != item.imageUrl
+        return words || kind || place || dates || remind || links
     }
 
     private func close() {

@@ -37,6 +37,18 @@ final class MembersStore {
         return nil
     }
 
+    /// Someone else's save on a shared list: what to ask before deleting
+    /// it for everyone. Nil for your own saves, or on a list of one.
+    func deleteQuestion(for item: Item) -> String? {
+        let people = GroupStore.shared.card?.members.count ?? 1
+        guard people > 1 else { return nil }
+        let mine = (item.createdBy != nil && item.createdBy == SupabaseAuth.shared.userId)
+            || (item.createdBy == nil && item.addedByEmail != nil
+                && item.addedByEmail == SupabaseAuth.shared.email)
+        guard !mine, let who = saverName(for: item) else { return nil }
+        return "\(who) saved this. Delete it for \(people > 2 ? "everyone" : "both of you")?"
+    }
+
     /// Fallback for legacy email-only rows: the bit before the @, capitalised.
     func name(for email: String) -> String {
         String(email.split(separator: "@").first ?? "").capitalized

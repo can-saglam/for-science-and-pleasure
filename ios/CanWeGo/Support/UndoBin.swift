@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import SwiftData
 
 /// A plain copy of an item's fields, so a swipe-delete can be taken back
@@ -104,7 +105,8 @@ final class UndoBin {
     static let shared = UndoBin()
 
     /// How long every Undo stays on offer. The toast's ring drains over it.
-    static let window: Double = 5
+    /// With VoiceOver it waits long enough to be found and read.
+    @MainActor static var window: Double { UIAccessibility.isVoiceOverRunning ? 20 : 8 }
 
     private(set) var deleted: ItemSnapshot?
     private var expiry: Task<Void, Never>?
@@ -118,6 +120,11 @@ final class UndoBin {
     /// which in turn lands in `deleted` — so a slip can be un-undone too.
     private(set) var saved: (id: UUID, title: String)?
     private var savedExpiry: Task<Void, Never>?
+
+    /// A plan just removed: the day, time and who made it, so Undo can put
+    /// it back for everyone.
+    private(set) var unplanned: (id: UUID, title: String, day: String, time: String?, by: UUID?)?
+    private var unplannedExpiry: Task<Void, Never>?
 
     /// The card that just arrived in the library — a save from the sheet
     /// or the share extension, a delete taken back, a done put back. The
@@ -144,6 +151,31 @@ final class UndoBin {
             guard !Task.isCancelled else { return }
             self.deleted = nil
         }
+    }
+
+    @MainActor
+    func stashUnplanned(_ item: Item) {
+        guard let day = item.planOn else { return }
+        unplanned = (item.id, item.title, day, item.planTime, item.plannedBy)
+        unplannedExpiry?.cancel()
+        unplannedExpiry = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Self.window))
+            guard !Task.isCancelled else { return }
+            self.unplanned = nil
+        }
+    }
+
+    @MainActor
+    func undoUnplan(in context: ModelContext) {
+        guard let unplanned, let item = Self.fetch(unplanned.id, in: context) else { return }
+        item.planOn = unplanned.day
+        item.planTime = unplanned.time
+        item.plannedBy = unplanned.by
+        item.updatedAt = .now
+        context.saveOrReport()
+        land(item.id)
+        unplannedExpiry?.cancel()
+        self.unplanned = nil
     }
 
     func stashDone(_ item: Item) {

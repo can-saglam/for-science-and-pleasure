@@ -557,6 +557,8 @@ struct ItemCardRow: View {
 
     @Environment(\.modelContext) private var context
     @State private var celebrate = 0
+    /// Set when the card is someone else's: the question before deleting it.
+    @State private var askDelete: String?
     @State private var paywall: PlusReason?
     @State private var planning = false
     /// This save's link, on its way to the share sheet.
@@ -605,7 +607,7 @@ struct ItemCardRow: View {
                 Button(item.upcomingPlan == nil ? "Plan a day" : "Change plan") { planning = true }
             }
         }
-        .accessibilityAction(named: "Delete") { delete() }
+        .accessibilityAction(named: "Delete") { requestDelete() }
         // No full swipe: a firm scroll-adjacent drag was enough to silently
         // mark an event done (see: Carnival, 7:13am, nobody remembers doing
         // it). The swipe now only reveals the button; done takes a real tap.
@@ -631,7 +633,7 @@ struct ItemCardRow: View {
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
-                delete()
+                requestDelete()
             } label: {
                 Label("Delete", systemImage: "trash")
             }
@@ -681,10 +683,17 @@ struct ItemCardRow: View {
                 }
             }
             Button(role: .destructive) {
-                delete()
+                requestDelete()
             } label: {
                 Label("Delete", systemImage: "trash")
             }
+        }
+        .confirmationDialog(
+            askDelete ?? "",
+            isPresented: Binding(get: { askDelete != nil }, set: { if !$0 { askDelete = nil } }),
+            titleVisibility: .visible
+        ) {
+            Button("Delete", role: .destructive) { delete() }
         }
         .sensoryFeedback(.success, trigger: celebrate)
         .sheet(item: $sharing) { outgoing in
@@ -707,6 +716,14 @@ struct ItemCardRow: View {
     }
 
     /// Deletion always leaves a five-second Undo behind (toast in ContentView).
+    private func requestDelete() {
+        if let question = MembersStore.shared.deleteQuestion(for: item) {
+            askDelete = question
+        } else {
+            delete()
+        }
+    }
+
     private func delete() {
         Haptics.tap()
         UndoBin.shared.stash(item.snapshot)

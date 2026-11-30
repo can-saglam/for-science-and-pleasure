@@ -49,6 +49,7 @@ struct SettingsView: View {
     }
     @State private var showAuth = false
     @State private var showOnboardingPreview = false
+    @State private var showSyncDetail = false
     @State private var confirmSignOut = false
     @State private var signingOut = false
     @State private var unsyncedOnSignOut = false
@@ -579,12 +580,19 @@ struct SettingsView: View {
                             Text(problem.message)
                                 .font(.subheadline)
                                 .foregroundStyle(AppBackground.secondaryInk)
+                            // The server's own words help when reporting a
+                            // problem, so they're kept, one tap away.
                             if let detail = problem.detail {
-                                Text(detail)
-                                    .font(.caption2.monospaced())
-                                    .foregroundStyle(AppBackground.secondaryInk)
-                                    .textSelection(.enabled)
-                                    .lineLimit(4)
+                                DisclosureGroup("Details", isExpanded: $showSyncDetail) {
+                                    Text(detail)
+                                        .font(.caption2.monospaced())
+                                        .foregroundStyle(AppBackground.secondaryInk)
+                                        .textSelection(.enabled)
+                                        .lineLimit(6)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .font(.footnote)
+                                .tint(AppBackground.secondaryInk)
                             }
                         }
                     }
@@ -608,12 +616,14 @@ struct SettingsView: View {
                 .listRowBackground(Self.rowBackground)
 
                 Section {
-                    Button(role: .destructive) {
+                    // Signing out keeps everything, so it isn't red; only
+                    // deleting the account is.
+                    Button {
                         Haptics.tap()
                         confirmSignOut = true
                     } label: {
                         HStack {
-                            SettingsRow(title: "Sign out", destructive: true)
+                            SettingsRow(title: "Sign out")
                             Spacer()
                             if signingOut { ProgressView() }
                         }
@@ -624,7 +634,7 @@ struct SettingsView: View {
                         isPresented: $confirmSignOut,
                         titleVisibility: .visible
                     ) {
-                        Button("Sign out", role: .destructive) {
+                        Button("Sign out") {
                             Task {
                                 signingOut = true
                                 let landed = await SupabaseSync.flushBeforeSignOut(context: context)
