@@ -247,8 +247,10 @@ final class ThemeStore {
     /// A user-chosen switch. Every window cross-dissolves as one picture:
     /// SwiftUI's colours, the UIKit trait flip and the tint all land under
     /// a single fade, instead of rows re-tinting one after another while
-    /// the layout animates underneath. Reduce Motion just cuts.
-    func select(_ theme: AppTheme) {
+    /// the layout animates underneath. Given an `origin` (a tile in The
+    /// look, in window points), the new theme opens in a circle from there
+    /// instead; Reduce Motion keeps the fade.
+    func select(_ theme: AppTheme, revealingFrom origin: CGPoint? = nil) {
         guard theme != current else { return }
         #if !APP_EXTENSION
         // The trait flip goes inside the fade, synchronously: this is a
@@ -263,21 +265,79 @@ final class ThemeStore {
                 window.tintColor = ink
             }
         }
-        if UIAccessibility.isReduceMotionEnabled {
-            flip()
-        } else {
-            for window in Self.windows {
-                UIView.transition(
-                    with: window,
-                    duration: Motion.themeFade,
-                    options: [.transitionCrossDissolve, .allowUserInteraction],
-                    animations: flip
-                )
-            }
+        if let origin, !UIAccessibility.isReduceMotionEnabled,
+           Self.reveal(from: origin, change: { flip(); self.current = theme }) {
+            settlesAt = .now + Motion.themeReveal
+            return
         }
+        for window in Self.windows {
+            UIView.transition(
+                with: window,
+                duration: Motion.themeFade,
+                options: [.transitionCrossDissolve, .allowUserInteraction],
+                animations: flip
+            )
+        }
+        settlesAt = .now + Motion.themeFade
         #endif
         current = theme
     }
+
+    #if !APP_EXTENSION
+    /// When the last switch's transition ends; the icon swap waits for it.
+    @ObservationIgnored private var settlesAt = Date.distantPast
+
+    /// The old theme as a picture over the window, with a hole that grows
+    /// from `origin` until the new theme underneath shows everywhere.
+    /// Sheets live in the same window, so one picture covers them too.
+    /// False when there was nothing to photograph; the caller fades then.
+    private static func reveal(from origin: CGPoint, change: () -> Void) -> Bool {
+        guard let window = windows.first(where: \.isKeyWindow) ?? windows.first,
+              let cover = window.snapshotView(afterScreenUpdates: false)
+        else { return false }
+        // A second pick mid-reveal photographs the first one in flight,
+        // then drops it, so the change of mind carries on from what shows.
+        for old in window.subviews where old.tag == revealTag {
+            old.removeFromSuperview()
+        }
+        let bounds = window.bounds
+        cover.frame = bounds
+        cover.tag = revealTag
+        cover.isUserInteractionEnabled = false
+        window.addSubview(cover)
+        change()
+
+        let reach = [
+            CGPoint(x: bounds.minX, y: bounds.minY), CGPoint(x: bounds.maxX, y: bounds.minY),
+            CGPoint(x: bounds.minX, y: bounds.maxY), CGPoint(x: bounds.maxX, y: bounds.maxY),
+        ].map { hypot($0.x - origin.x, $0.y - origin.y) }.max() ?? 0
+        // The screen minus a circle: even-odd leaves the circle empty.
+        func hole(_ radius: CGFloat) -> CGPath {
+            let path = UIBezierPath(rect: bounds)
+            path.append(UIBezierPath(ovalIn: CGRect(
+                x: origin.x - radius, y: origin.y - radius, width: radius * 2, height: radius * 2
+            )))
+            return path.cgPath
+        }
+        let mask = CAShapeLayer()
+        mask.fillRule = .evenOdd
+        mask.path = hole(reach + 1)
+        cover.layer.mask = mask
+
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { cover.removeFromSuperview() }
+        let grow = CABasicAnimation(keyPath: "path")
+        grow.fromValue = hole(0.5)
+        grow.toValue = hole(reach + 1)
+        grow.duration = Motion.themeReveal
+        grow.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        mask.add(grow, forKey: "reveal")
+        CATransaction.commit()
+        return true
+    }
+
+    private static let revealTag = 0x7E7E
+    #endif
 
     /// UIKit pickers, menus and glass follow the *window* style, not
     /// SwiftUI's `preferredColorScheme`. The papers are light; everything else
@@ -314,10 +374,10 @@ final class ThemeStore {
         #endif
     }
 
-    /// The theme pick cross-fades the window. Changing the icon in the
-    /// middle of that fade makes iOS lay out its "icon changed" alert
+    /// The theme pick fades or reveals the window. Changing the icon in
+    /// the middle of that makes iOS lay out its "icon changed" alert
     /// against a window that's still mid-transition, and the icon in
-    /// the alert lands with the wrong padding. Wait until the fade is done.
+    /// the alert lands with the wrong padding. Wait until it's done.
     func syncAppIconWhenSettled() {
         #if !APP_EXTENSION
         iconSyncItem?.cancel()
@@ -325,7 +385,8 @@ final class ThemeStore {
             self?.syncAppIcon()
         }
         iconSyncItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.themeFade + 0.1, execute: item)
+        let wait = max(0, settlesAt.timeIntervalSinceNow) + 0.1
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: item)
         #endif
     }
 

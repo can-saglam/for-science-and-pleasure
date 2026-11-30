@@ -16,6 +16,13 @@ struct ListPass: View {
     let open: () -> Void
     /// Nil where the page has its own way to invite: the stub just counts.
     var invite: (() -> Void)? = nil
+    /// Settings' first page: false until the pass has come alive once.
+    /// Held by the sheet rather than the pass, so a row rebuilt on
+    /// scrolling, or the page coming back from a pushed one, doesn't play
+    /// it again. Nil prints the pass as it is.
+    var intro: Binding<Bool>? = nil
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let stubWidth: CGFloat = 92
 
@@ -31,6 +38,8 @@ struct ListPass: View {
     private var title: String { solo ? "Your list" : card.name }
     private var city: String? { card.homeLocality.flatMap { $0.isEmpty ? nil : $0 } }
     private var canInvite: Bool { !card.isFull || card.needsPlusToGrow }
+    /// The numbers counted up, the tear line drawn and the faces in.
+    private var alive: Bool { reduceMotion || intro?.wrappedValue ?? true }
 
     /// The month the list began: its first member's.
     private var since: String? {
@@ -45,7 +54,9 @@ struct ListPass: View {
             TicketShape(stub: Self.stubWidth)
                 .fill(paper)
             TicketShape.perforation(stub: Self.stubWidth)
+                .trim(from: 0, to: alive ? 1 : 0)
                 .stroke(print.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
+                .animation(reduceMotion ? nil : .easeOut(duration: 1), value: alive)
             HStack(spacing: 0) {
                 Button(action: open) { front }
                     .buttonStyle(.plain)
@@ -58,6 +69,12 @@ struct ListPass: View {
         }
         .foregroundStyle(print)
         .fixedSize(horizontal: false, vertical: true)
+        .task {
+            guard let intro, !intro.wrappedValue else { return }
+            // A beat, so it plays as the sheet lands rather than under it.
+            if !reduceMotion { try? await Task.sleep(for: .seconds(0.3)) }
+            intro.wrappedValue = true
+        }
     }
 
     private var front: some View {
@@ -81,9 +98,9 @@ struct ListPass: View {
                 .padding(.top, 4)
             if !compact {
                 HStack(alignment: .firstTextBaseline, spacing: 22) {
-                    stat("\(saved)", "saved")
-                    stat("\(been)", Voice.didGo.lowercased())
-                    if let since { stat(since, solo ? "since" : "together since") }
+                    stat(count(saved), "saved")
+                    stat(count(been), Voice.didGo.lowercased())
+                    if let since { stat(Text(since), solo ? "since" : "together since") }
                 }
                 .padding(.top, 18)
             }
@@ -95,9 +112,9 @@ struct ListPass: View {
         .contentShape(.rect)
     }
 
-    private func stat(_ value: String, _ label: String) -> some View {
+    private func stat(_ value: some View, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(value)
+            value
                 .font(.displayBold(.stat))
                 .monospacedDigit()
             Text(label)
@@ -106,17 +123,40 @@ struct ListPass: View {
         }
     }
 
+    /// A number that counts up from nothing the first time, over the
+    /// space its final value takes, so the stats beside it never shift.
+    private func count(_ value: Int) -> some View {
+        Text(verbatim: "\(value)")
+            .hidden()
+            .overlay(alignment: .leading) {
+                // Sized to itself: the display face's figures aren't all
+                // one width, and a wider one on the way mustn't truncate.
+                CountingText(value: alive ? Double(value) : 0)
+                    .fixedSize()
+                    .animation(
+                        reduceMotion ? nil : .timingCurve(0.33, 1, 0.68, 1, duration: 0.7),
+                        value: alive
+                    )
+            }
+    }
+
     /// Faces, then the invite while there's room; a full list says so.
     private var stub: some View {
         VStack(spacing: 8) {
             HStack(spacing: -9) {
-                ForEach(card.members.prefix(4)) { member in
+                ForEach(Array(card.members.prefix(4).enumerated()), id: \.element.id) { index, member in
                     Text(member.initial)
                         .font(.caption.weight(.bold))
                         .foregroundStyle(AvatarColour.initial(member.avatarColour))
                         .frame(width: 28, height: 28)
                         .background(AvatarColour.color(member.avatarColour), in: .circle)
                         .overlay(Circle().strokeBorder(paper, lineWidth: 2))
+                        .scaleEffect(alive ? 1 : 0.4)
+                        .opacity(alive ? 1 : 0)
+                        .animation(
+                            reduceMotion ? nil : Motion.settle.delay(0.15 + Double(index) * 0.12),
+                            value: alive
+                        )
                 }
             }
             .accessibilityHidden(true)
@@ -153,6 +193,22 @@ struct ListPass: View {
             if let since { parts.append("\(solo ? "since" : "together since") \(since)") }
         }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// A whole number drawn at every step of an animation between two
+/// values: the pass's count-up, smooth where a stepped numeric
+/// transition would tick.
+private struct CountingText: View, Animatable {
+    var value: Double
+
+    var animatableData: Double {
+        get { value }
+        set { value = newValue }
+    }
+
+    var body: some View {
+        Text(verbatim: "\(Int(value.rounded()))")
     }
 }
 
@@ -204,20 +260,35 @@ struct TicketShape: Shape {
 
 /// Every theme as your list in miniature: a page, the wordmark and three
 /// cards with a photo melting in, the first with a countdown badge. Tap
-/// one and the sheet repaints under the finger.
+/// one and the new theme opens from it across the screen. Grouped dark,
+/// mid and light, so fourteen read as three short runs.
 struct ThemeGrid: View {
-    let onPick: (AppTheme) -> Void
+    /// The theme, and the tile's centre in window points for the reveal.
+    let onPick: (AppTheme, CGPoint) -> Void
     @State private var themes = ThemeStore.shared
 
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
+    private static let bands: [(title: String, themes: [AppTheme])] = [
+        ("Dark", AppTheme.allCases.filter { !$0.isLight && !$0.isMidTone }),
+        ("Mid", AppTheme.allCases.filter(\.isMidTone)),
+        ("Light", AppTheme.allCases.filter(\.isLight)),
+    ]
+
     var body: some View {
-        LazyVGrid(columns: columns, spacing: 18) {
-            ForEach(AppTheme.allCases) { option in
-                ThemeTile(option: option, on: themes.current == option) {
-                    guard themes.current != option else { return }
-                    Haptics.selection()
-                    onPick(option)
+        VStack(alignment: .leading, spacing: 26) {
+            ForEach(Self.bands, id: \.title) { band in
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionHeader(title: band.title, spaced: false)
+                    LazyVGrid(columns: columns, spacing: 18) {
+                        ForEach(band.themes) { option in
+                            ThemeTile(option: option, on: themes.current == option) { centre in
+                                guard themes.current != option else { return }
+                                Haptics.selection()
+                                onPick(option, centre)
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -227,7 +298,11 @@ struct ThemeGrid: View {
 private struct ThemeTile: View {
     let option: AppTheme
     let on: Bool
-    let pick: () -> Void
+    let pick: (CGPoint) -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The miniature's centre in the window, where the reveal starts.
+    @State private var centre: CGPoint = .zero
 
     private static let photos = ["SampleAnish", "SampleGig", "SampleToor"]
     /// A phone screen in miniature keeps its own corner, like the bezels
@@ -235,17 +310,21 @@ private struct ThemeTile: View {
     private static let screen: CGFloat = 15
 
     var body: some View {
-        Button(action: pick) {
+        Button { pick(centre) } label: {
             VStack(spacing: 7) {
                 miniature
                     .aspectRatio(0.68, contentMode: .fit)
+                    .onGeometryChange(for: CGPoint.self) { proxy in
+                        let frame = proxy.frame(in: .global)
+                        return CGPoint(x: frame.midX, y: frame.midY)
+                    } action: { centre = $0 }
                     .padding(3)
                     .overlay(
                         RoundedRectangle(cornerRadius: Self.screen + 3, style: .continuous)
                             .strokeBorder(on ? AppBackground.ink : .clear, lineWidth: 2.5)
                     )
                     .scaleEffect(on ? 1 : 0.97)
-                    .animation(.spring(duration: 0.3, bounce: 0.3), value: on)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.3), value: on)
                 Text(option.name)
                     .font(.caption.weight(on ? .semibold : .regular))
                     .foregroundStyle(on ? AppBackground.ink : AppBackground.secondaryInk)

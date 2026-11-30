@@ -12,6 +12,7 @@ struct ThemeSwatchRow: View {
 
     @State private var themes = ThemeStore.shared
     @State private var shown: AppTheme?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -56,7 +57,7 @@ struct ThemeSwatchRow: View {
                     )
                 )
                 .scaleEffect(on ? 1.08 : 1)
-                .animation(.spring(duration: 0.3, bounce: 0.3), value: on)
+                .animation(reduceMotion ? nil : .spring(duration: 0.3, bounce: 0.3), value: on)
                 .padding(3)
                 .contentShape(.circle)
         }

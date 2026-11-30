@@ -16,6 +16,8 @@ struct SettingsView: View {
     @State private var path: [Page] = []
     @State private var group = GroupStore.shared
     @State private var groupUI = GroupUI()
+    /// The pass comes alive once a presentation, not on every return.
+    @State private var passIntroPlayed = false
     @State private var showPlus = false
     @State private var manageSubscription = false
     /// A soft panel of the ink on the sheet, so grouped rows hold together
@@ -265,11 +267,13 @@ struct SettingsView: View {
                     open: {
                         Haptics.tap()
                         path.append(.group)
-                    }
-                ) {
-                    Haptics.tap()
-                    groupUI.startInvite(for: card)
-                }
+                    },
+                    invite: {
+                        Haptics.tap()
+                        groupUI.startInvite(for: card)
+                    },
+                    intro: $passIntroPlayed
+                )
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 10, trailing: 0))
@@ -443,7 +447,14 @@ struct SettingsView: View {
     private var lookPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                ThemeGrid { option in theme.wrappedValue = option }
+                // The new theme opens from the tile, and the home-screen
+                // icon follows once it has. iOS confirms every icon change
+                // with its own alert; there is no public way around that,
+                // so it lands here, on the pick, where it's expected.
+                ThemeGrid { option, centre in
+                    themes.select(option, revealingFrom: centre)
+                    themes.syncAppIconWhenSettled()
+                }
                 Text("The app icon changes with it.")
                     .font(.footnote)
                     .foregroundStyle(AppBackground.secondaryInk)
@@ -826,20 +837,6 @@ struct SettingsView: View {
         }
     }
     #endif
-
-    /// Writes the store; the window cross-fades in one step, and the
-    /// home-screen icon follows right away. iOS confirms every icon change
-    /// with its own alert — there is no public way around that, so it
-    /// simply lands here, on the pick, where the user expects it.
-    private var theme: Binding<AppTheme> {
-        Binding(
-            get: { themes.current },
-            set: { new in
-                themes.select(new)
-                themes.syncAppIconWhenSettled()
-            }
-        )
-    }
 
     /// Flip the home-screen icon to the chosen theme. Also runs when the
     /// sheet closes, as a catch-up if the immediate call was skipped (the

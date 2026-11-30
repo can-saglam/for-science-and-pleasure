@@ -15,6 +15,9 @@ enum Motion {
     /// The cross-fade every window takes on a theme switch. Anything that
     /// waits for the fade to finish counts from this.
     static let themeFade: TimeInterval = 0.35
+    /// A pick in The look: the new theme opens in a circle from the tile
+    /// tapped until it covers the screen.
+    static let themeReveal: TimeInterval = 0.6
 
     /// A save or a "went" landing: the button's label fades to its done
     /// state, holds long enough to read, then the sheet leaves.

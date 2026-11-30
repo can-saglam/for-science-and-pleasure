@@ -51,10 +51,10 @@ extension OnboardingView {
     }
 
     /// One answer to a page's question: a glass slab with a radio mark.
-    /// Chosen, it fills with the ink and its words turn to the page's
-    /// colour, the way the bar's forward pill reads; "Me and others"
-    /// gains two faces in its icon. Picking only selects; the bottom
-    /// bar's Continue turns the page.
+    /// Chosen, the ink opens from the mark across the slab and the words
+    /// inside it turn to the page's colour, the way the bar's forward pill
+    /// reads; "Me and others" gains two faces in its icon. Picking only
+    /// selects; the bottom bar's Continue turns the page.
     func choiceTile(
         _ icon: String, _ title: String, _ detail: String,
         selected: Bool, faces: Bool = false, action: @escaping () -> Void
@@ -64,42 +64,59 @@ extension OnboardingView {
             if !(faces && !selected) { Haptics.tap() }
             action()
         } label: {
-            HStack(alignment: .center, spacing: 12) {
-                HStack(alignment: .top, spacing: 14) {
-                    ChoiceIcon(symbol: icon, faces: faces && selected, ring: AppBackground.ink)
-                        .frame(width: 24)
-                        .padding(.top, 2)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.subheadline.weight(.semibold))
-                        Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(selected ? AppBackground.base.opacity(themes.highContrast ? 1 : 0.8) : AppBackground.secondaryInk)
-                            .fixedSize(horizontal: false, vertical: true)
+            // Two printings of the row, the chosen one on the ink, shown
+            // through a circle that grows from the mark. A fade between
+            // them passed through a grey slab with grey words midway; this
+            // way every point is one or the other.
+            ZStack {
+                choiceRow(icon, title, detail, chosen: false, faces: false)
+                choiceRow(icon, title, detail, chosen: true, faces: faces && selected)
+                    .background(AppBackground.ink)
+                    .mask {
+                        GeometryReader { geo in
+                            let reach = 2 * hypot(geo.size.width, geo.size.height)
+                            Circle()
+                                .frame(width: reach, height: reach)
+                                .scaleEffect(selected || reduceMotion ? 1 : 0.0001)
+                                .position(x: geo.size.width - 27, y: geo.size.height / 2)
+                        }
                     }
-                }
-                Spacer(minLength: 0)
-                Image(systemName: selected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? AppBackground.base : AppBackground.tertiaryInk)
-                    .contentTransition(.symbolEffect(.replace))
+                    // Reduce Motion fades the ink in instead.
+                    .opacity(selected || !reduceMotion ? 1 : 0)
+                    .accessibilityHidden(true)
             }
-            .foregroundStyle(selected ? AppBackground.base : AppBackground.ink)
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // The ink is laid over the glass and faded in, rather than
-            // tinting the glass: a glass tint passes through a washed-out
-            // grey on its way.
-            .background(
-                AppBackground.ink.opacity(selected ? 1 : 0),
-                in: .rect(cornerRadius: Radius.card, style: .continuous)
-            )
+            .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
             .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.card, style: .continuous))
         .disabled(frozen)
-        .animation(Motion.quick.reduced(reduceMotion), value: selected)
+        .animation(reduceMotion ? .easeOut(duration: 0.2) : .easeInOut(duration: 0.4), value: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func choiceRow(_ icon: String, _ title: String, _ detail: String, chosen: Bool, faces: Bool) -> some View {
+        HStack(alignment: .center, spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
+                ChoiceIcon(symbol: icon, faces: faces, ring: AppBackground.ink)
+                    .frame(width: 24)
+                    .padding(.top, 2)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.subheadline.weight(.semibold))
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(chosen ? AppBackground.base.opacity(themes.highContrast ? 1 : 0.8) : AppBackground.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                .font(.title3.weight(chosen ? .semibold : .regular))
+                .foregroundStyle(chosen ? AppBackground.base : AppBackground.tertiaryInk)
+        }
+        .foregroundStyle(chosen ? AppBackground.base : AppBackground.ink)
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Starting a shared list puts the invite page after the first

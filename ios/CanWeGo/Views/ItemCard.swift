@@ -370,6 +370,8 @@ private struct MeltImage: View {
     @State private var blurred: UIImage?
     /// Which URL the pair belongs to — rows get recycled with new URLs.
     @State private var loaded: URL?
+    /// The pair came in after the card was already showing.
+    @State private var late = false
 
     init(url: URL, cardBackground: Color) {
         self.url = url
@@ -390,20 +392,62 @@ private struct MeltImage: View {
             }
         }
         .compositingGroup()
+        // On the flattened melt: blurred or faded layer by layer, its
+        // multiply had nothing under it and glared white.
+        .modifier(LateDevelop(on: late))
+        .id(loaded)
         .frame(width: 150)
         .clipped()
         .task(id: url) {
             guard loaded != url else { return }
+            let asked = ContinuousClock.now
             guard let pair = await ImageStore.meltPair(url) else { return }
-            // Never animated, whatever transaction it lands in: a late photo
-            // just appears, it doesn't fade or grow in.
+            // A photo off the disk lands within a frame or two of the card
+            // and just appears, so scrolling never flickers. One that kept
+            // an empty card waiting develops, like the detail sheet's hero.
+            let waited = ContinuousClock.now - asked > Self.lateAfter
             var still = Transaction()
             still.disablesAnimations = true
             withTransaction(still) {
                 sharp = pair.sharp
                 blurred = pair.blurred
+                late = waited
                 loaded = url
             }
+        }
+    }
+
+    /// Longer than a disk read and decode takes; shorter than a download.
+    private static let lateAfter: Duration = .milliseconds(150)
+}
+
+/// A card photo that arrived after its card: it settles in, from soft
+/// and a little close to sharp, a shorter take on the hero's develop.
+/// Reduce Motion fades it in.
+private struct LateDevelop: ViewModifier {
+    /// Decided once, as the photo arrives.
+    @State private var on: Bool
+    @State private var arrived = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(on: Bool) {
+        _on = State(initialValue: on)
+    }
+
+    func body(content: Content) -> some View {
+        if on {
+            let unsettled = !arrived && !reduceMotion
+            content
+                // Opaque, so the blur doesn't fray the melt's edges into
+                // a seam against the card.
+                .blur(radius: unsettled ? 10 : 0, opaque: true)
+                .scaleEffect(unsettled ? 1.04 : 1)
+                .animation(.easeOut(duration: 0.35), value: arrived)
+                .opacity(arrived ? 1 : 0)
+                .animation(.easeOut(duration: reduceMotion ? 0.2 : 0.25), value: arrived)
+                .onAppear { arrived = true }
+        } else {
+            content
         }
     }
 }

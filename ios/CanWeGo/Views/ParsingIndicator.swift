@@ -79,9 +79,11 @@ struct Shimmer: View {
     }
 }
 
-/// The spinner at caption size, for sitting beside a line of text.
+/// The spinner at caption size, for sitting beside a line of text. With
+/// Reduce Motion it holds still and breathes instead of turning.
 struct SmallRing: View {
     @State private var spinning = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Circle()
@@ -94,8 +96,14 @@ struct SmallRing: View {
                 style: StrokeStyle(lineWidth: 2, lineCap: .round)
             )
             .frame(width: 13, height: 13)
-            .rotationEffect(.degrees(spinning ? 360 : 0))
-            .animation(.linear(duration: 1.0).repeatForever(autoreverses: false), value: spinning)
+            .rotationEffect(.degrees(spinning && !reduceMotion ? 360 : 0))
+            .opacity(spinning && reduceMotion ? 0.4 : 1)
+            .animation(
+                reduceMotion
+                    ? .easeInOut(duration: 0.9).repeatForever(autoreverses: true)
+                    : .linear(duration: 1.0).repeatForever(autoreverses: false),
+                value: spinning
+            )
             .onAppear { spinning = true }
     }
 }
