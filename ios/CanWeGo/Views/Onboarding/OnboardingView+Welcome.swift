@@ -84,7 +84,7 @@ extension OnboardingView {
     /// Short of a phone's height: iPhone Duo open or folded, iPhone SE.
     /// The page's height, less the bar and the room over it: ~630 on a
     /// Pro, ~580 on a mini, ~510 folded.
-    var tight: Bool { sideBySide || pageHeight < 560 }
+    var tight: Bool { sideBySide || pageHeight < 600 }
 
     /// The fan's seats, back to front: (tilt°, x, y). A cascade rather
     /// than a spread, so each card behind shows its title line above the
