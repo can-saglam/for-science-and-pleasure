@@ -81,6 +81,7 @@ struct OnboardingView: View {
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     @Environment(\.dynamicTypeSize) var typeSize
+    @Environment(\.accessibilityVoiceOverEnabled) var voiceOver
     @State var members = MembersStore.shared
     @State var group = GroupStore.shared
     @State var themes = ThemeStore.shared
@@ -159,6 +160,9 @@ struct OnboardingView: View {
 
     // Welcome
     @State var legal: LegalPage?
+    /// The pages before sign-in whose demo has made its key move, so
+    /// their headlines stay underlined when they come round again.
+    @State var pennedPages: Set<Page> = []
     /// The joined page's fan of the group's own saves, dealt on arrival.
     @State var joinedDealt = false
     @State var savedDealt = false
@@ -224,7 +228,8 @@ struct OnboardingView: View {
                 GeometryReader { proxy in
                     if let anchor = slots[page], let beat {
                         let rect = proxy[anchor]
-                        BeatDemo(beat: beat, still: reduceMotion)
+                        let shown = page
+                        BeatDemo(beat: beat, still: reduceMotion) { penKeyWords(on: shown) }
                             .frame(width: rect.width, height: rect.height)
                             .position(x: rect.midX, y: rect.midY)
                             .animation(reduceMotion ? nil : .spring(duration: 1.0, bounce: 0), value: page)
@@ -240,8 +245,9 @@ struct OnboardingView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            // Signed in, the welcome page has nothing behind it to go back to.
-            if page != .welcome || index > 0 { bottomBar }
+            // Signed in, the welcome page has nothing behind it to go back
+            // to. Without a session it always has the Apple button.
+            if page != .welcome || index > 0 || appleForward { bottomBar }
         }
         .foregroundStyle(AppBackground.ink)
         .tint(AppBackground.accent)
@@ -379,67 +385,88 @@ struct OnboardingView: View {
     }
 
     /// Back · dots · forward. Everything that moves the flow lives here.
+    /// Before sign-in on the welcome page it's back and Apple's button.
     var bottomBar: some View {
         HStack {
-            Button {
-                Haptics.tap()
-                back()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.body.weight(.semibold))
-                    .frame(width: Self.control, height: Self.control)
-                    // Plain buttons only hit-test painted pixels; make
-                    // the whole circle tappable, not just the glyph.
-                    .contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .circle)
-            .opacity(canGoBack && !frozen ? 1 : 0)
-            .disabled(!canGoBack || frozen)
-            .accessibilityLabel("Back")
-            .accessibilityHidden(!canGoBack)
-
-            Spacer(minLength: 0)
-
-            if offersNotNow {
-                // The way out sits beside the ask, not up in the page.
-                // Back, dots and two pills don't fit one bar, so the
-                // dots step aside on this page.
-                notNowButton
-                    .padding(.trailing, 2)
+            if appleForward {
+                if canGoBack { backButton }
+                // Across the rest of the bar; on the open Duo, a phone's
+                // bar width at its trailing end.
+                if sideBySide { Spacer(minLength: 0) }
+                appleBarButton
+                    .frame(maxWidth: sideBySide ? 360 : .infinity)
+                    .padding(.leading, canGoBack ? 6 : 0)
             } else {
-                // The pages before sign-in count among themselves. After
-                // it, the questions do, once there's a session: until then
-                // the step count isn't known (the account may already
-                // answer most of it).
-                let steps = dotSteps
-                HStack(spacing: 6) {
-                    ForEach(steps, id: \.self) { i in
-                        Capsule()
-                            .fill(AppBackground.ink.opacity(i == index ? 0.9 : 0.3))
-                            .frame(width: i == index ? 20 : 6, height: 6)
-                    }
-                }
-                .animation(ease, value: index)
-                .opacity(needsSignIn && !page.isBeat ? 0 : 1)
-                .accessibilityElement()
-                .accessibilityLabel("Step \((steps.firstIndex(of: index) ?? 0) + 1) of \(steps.count)")
-                .accessibilityHidden(needsSignIn && !page.isBeat)
-
-                Spacer()
+                backButton
+                standardControls
             }
-
-            // Without a session the only way forward is the Apple button.
-            forwardButton
-                .opacity(gatedBySignIn ? 0 : 1)
-                .disabled(gatedBySignIn)
-                .accessibilityHidden(gatedBySignIn)
         }
         .padding(.horizontal, 28)
         .padding(.bottom, 10)
         // iPhone Duo's status column only fills the top of its side;
         // the bar runs under it, the full width of the display.
         .ignoresSafeArea(.container, edges: .horizontal)
+        .animation(ease, value: signingIn)
+    }
+
+    var backButton: some View {
+        Button {
+            Haptics.tap()
+            back()
+        } label: {
+            Image(systemName: "chevron.left")
+                .font(.body.weight(.semibold))
+                .frame(width: Self.control, height: Self.control)
+                // Plain buttons only hit-test painted pixels; make
+                // the whole circle tappable, not just the glyph.
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .opacity(canGoBack && !frozen ? 1 : 0)
+        .disabled(!canGoBack || frozen)
+        .accessibilityLabel("Back")
+        .accessibilityHidden(!canGoBack)
+    }
+
+    /// Dots (or "Not now") and the forward arrow or pill.
+    @ViewBuilder
+    var standardControls: some View {
+        Spacer(minLength: 0)
+
+        if offersNotNow {
+            // The way out sits beside the ask, not up in the page.
+            // Back, dots and two pills don't fit one bar, so the
+            // dots step aside on this page.
+            notNowButton
+                .padding(.trailing, 2)
+        } else {
+            // The pages before sign-in count among themselves. After
+            // it, the questions do, once there's a session: until then
+            // the step count isn't known (the account may already
+            // answer most of it).
+            let steps = dotSteps
+            HStack(spacing: 6) {
+                ForEach(steps, id: \.self) { i in
+                    Capsule()
+                        .fill(AppBackground.ink.opacity(i == index ? 0.9 : 0.3))
+                        .frame(width: i == index ? 20 : 6, height: 6)
+                }
+            }
+            .animation(ease, value: index)
+            .opacity(needsSignIn && !page.isBeat ? 0 : 1)
+            .accessibilityElement()
+            .accessibilityLabel("Step \((steps.firstIndex(of: index) ?? 0) + 1) of \(steps.count)")
+            .accessibilityHidden(needsSignIn && !page.isBeat)
+
+            Spacer()
+        }
+
+        // Without a session the only way forward is the Apple button.
+        forwardButton
+            .opacity(gatedBySignIn ? 0 : 1)
+            .disabled(gatedBySignIn)
+            .accessibilityHidden(gatedBySignIn)
     }
 
     var dotSteps: [Int] {

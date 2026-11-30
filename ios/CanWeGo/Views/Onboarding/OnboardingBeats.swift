@@ -10,6 +10,11 @@ struct BeatDemo: View {
     /// 0: from anywhere, 1: it knows when, 2: better together.
     let beat: Int
     let still: Bool
+    /// The beat's key move has landed (the card in, the list sorted, the
+    /// new save arrived): the page underlines its headline's key words.
+    var onKeyMove: () -> Void = {}
+
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var source = 0
     @State private var linkIn = false
@@ -166,17 +171,25 @@ struct BeatDemo: View {
                 linkIn = false
             }
             try? await Task.sleep(for: .seconds(0.5))
+            // It loops every few seconds: only the first landing is felt
+            // and underlined, or it would nag.
+            var first = true
             while !Task.isCancelled {
                 withAnimation(.smooth(duration: 0.45)) { linkIn = true }
                 guard await pause(1.0) else { return }
                 withAnimation(.spring(duration: 0.6, bounce: 0.22)) { cardIn = true }
-                guard await pause(2.4) else { return }
+                guard await pause(0.25) else { return }
+                if first { feel(0.4) }
+                guard await pause(0.2) else { return }
+                if first { onKeyMove() }
+                guard await pause(1.95) else { return }
                 withAnimation(.easeIn(duration: 0.3)) {
                     linkIn = false
                     cardIn = false
                 }
                 guard await pause(0.45) else { return }
                 source = (source + 1) % Self.sources.count
+                first = false
             }
         case 1:
             withAnimation(.smooth(duration: 0.6)) {
@@ -188,6 +201,11 @@ struct BeatDemo: View {
             }
             guard await pause(1.2) else { return }
             withAnimation(.spring(duration: 0.9, bounce: 0.12)) { sorted = true }
+            // Felt as the cards come down into their new places.
+            guard await pause(0.5) else { return }
+            feel(0.4)
+            guard await pause(0.3) else { return }
+            onKeyMove()
         default:
             withAnimation(.smooth(duration: 0.6)) {
                 linkIn = false
@@ -200,13 +218,26 @@ struct BeatDemo: View {
             // The three already there, then the one Joyce adds.
             for n in 1..<Self.faceOrder.count {
                 withAnimation(.spring(duration: 0.45, bounce: 0.4)) { faces = n }
+                feel(0.4)
                 guard await pause(0.3) else { return }
             }
             guard await pause(0.8) else { return }
             withAnimation(.spring(duration: 0.8, bounce: 0.12)) { arrived = true }
-            guard await pause(0.5) else { return }
+            guard await pause(0.4) else { return }
+            feel(0.8)
+            guard await pause(0.35) else { return }
             withAnimation(.spring(duration: 0.45, bounce: 0.4)) { faces = Self.faceOrder.count }
+            feel(0.4)
+            guard await pause(0.25) else { return }
+            onKeyMove()
         }
+    }
+
+    /// A soft knock as something lands, only while it can be seen: the
+    /// task stops with the page, and a backgrounded app feels nothing.
+    private func feel(_ intensity: CGFloat) {
+        guard !still, scenePhase == .active else { return }
+        Haptics.settle(intensity)
     }
 
     /// Sleeps, and says whether the page is still up.

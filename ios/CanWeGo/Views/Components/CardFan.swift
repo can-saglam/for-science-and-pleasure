@@ -8,8 +8,9 @@ import SwiftUI
 ///
 /// `liftable` lets each card be picked up and pulled about; it springs
 /// back to its seat. Cards in `reading` shimmer until their page is in.
-/// `sways` sets the cards behind drifting a little, slowly, for as long
-/// as the fan is up.
+/// `sways` sets every card drifting a little, slowly and out of step
+/// with the others, for as long as the fan is up; a held card stills
+/// them all. Never with Reduce Motion.
 struct CardFan: View {
     /// Back to front; the fan shows the last four.
     let cards: [Item]
@@ -48,7 +49,6 @@ private struct FanStack: View {
     /// up off the table.
     @State private var pulled: [UUID: CGSize] = [:]
     @State private var lifted: UUID?
-    @State private var drift = false
 
     var body: some View {
         let shown = Array(cards.suffix(CardFan.seats.count))
@@ -59,14 +59,9 @@ private struct FanStack: View {
             }
         }
         .frame(width: CardFan.width, height: CGFloat(max(shown.count - 1, 0)) * peek + frontHeight, alignment: .top)
-        .onAppear {
-            guard sways, !reduceMotion else { return }
-            withAnimation(.easeInOut(duration: 5).repeatForever(autoreverses: true)) { drift = true }
-        }
     }
 
     private func card(_ item: Item, index: Int, front: Bool, seat: (tilt: Double, x: Double), top: CGFloat) -> some View {
-        let sway = !sways || front ? 0.0 : (index.isMultiple(of: 2) ? 1.0 : -1.0)
         let pull = pulled[item.id] ?? .zero
         let held = lifted == item.id
         // Under Reduce Motion a card fades in where it sits; otherwise it
@@ -90,12 +85,13 @@ private struct FanStack: View {
                 if front, abs(frontHeight - height) >= 1 { frontHeight = height }
             }
             .allowsHitTesting(liftable)
+            .modifier(Sway(index: index, on: sways && dealt && !reduceMotion, held: lifted != nil))
             // A held card tilts with the pull, like a card on a table
             // dragged from one edge.
-            .rotationEffect(.degrees((dealt || !travel ? seat.tilt + (drift ? 1.2 : -1.2) * sway : 0) + pull.width / 16))
+            .rotationEffect(.degrees((dealt || !travel ? seat.tilt : 0) + pull.width / 16))
             .offset(
                 x: (dealt || !travel ? seat.x : 0) + pull.width,
-                y: top + (dealt || !travel ? (drift ? -3 : 3) * sway : 110) + pull.height
+                y: top + (dealt || !travel ? 0 : 110) + pull.height
             )
             .scaleEffect(dealt || !travel ? (held ? 1.03 : 1) : 0.86)
             .opacity(dealt ? 1 : 0)
@@ -149,4 +145,50 @@ extension CardFan {
     /// The seats, back to front: (tilt°, x). A cascade rather than a
     /// spread, tilted only a little so no title dips under the next card.
     static let seats: [(tilt: Double, x: Double)] = [(-2, -15), (1.5, 13), (-1, -11), (0, 6)]
+}
+
+/// One card's slow drift: a tilt of up to 1.2° and a rise and fall of
+/// 2–3pt, on its own period (5 s, 5.7 s, 6.4 s…) so no two cards move
+/// together. Its clock stops while a card is held and picks up where it
+/// left off, so nothing jumps on letting go.
+private struct Sway: ViewModifier {
+    let index: Int
+    let on: Bool
+    let held: Bool
+
+    @State private var clock = SwayClock()
+
+    func body(content: Content) -> some View {
+        // Always the same wrapper, still when off: switching between
+        // wrapped and bare would give the card a new identity mid-deal.
+        TimelineView(.animation(paused: !on || held)) { context in
+            let period = 5 + 0.7 * Double(index)
+            let wave = on ? sin(2 * .pi * clock.elapsed(at: context.date) / period + Double(index) * 1.9) : 0
+            content
+                .rotationEffect(.degrees(1.2 * wave))
+                .offset(y: (2 + 0.5 * CGFloat(min(index, 2))) * wave)
+        }
+        .onChange(of: held) { _, now in clock.hold(now) }
+    }
+}
+
+/// Time since the sway began, less the time spent held. A class, so
+/// reading it while drawing changes nothing SwiftUI watches.
+private final class SwayClock {
+    private let start = Date.now
+    private var heldSince: Date?
+    private var heldFor: TimeInterval = 0
+
+    func elapsed(at date: Date) -> TimeInterval {
+        (heldSince ?? date).timeIntervalSince(start) - heldFor
+    }
+
+    func hold(_ holding: Bool) {
+        if holding {
+            heldSince = heldSince ?? .now
+        } else if let since = heldSince {
+            heldFor += Date.now.timeIntervalSince(since)
+            heldSince = nil
+        }
+    }
 }

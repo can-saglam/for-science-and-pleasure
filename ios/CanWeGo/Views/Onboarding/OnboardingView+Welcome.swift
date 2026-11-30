@@ -17,15 +17,15 @@ extension OnboardingView {
     /// asked of them; returning ones skip the whole run.
     var anywherePage: some View {
         beatLayout(.anywhere) {
-            headline("Save it from anywhere.")
-            lede("Share a link from Instagram, Safari or Maps, or just type a name. It becomes a card with the date and the place.")
+            pennedHeadline("Save it from anywhere.", underlining: "anywhere", on: .anywhere)
+            pennedLede("Share a link from Instagram, Safari or Maps, or just type a name. It becomes a card with the date and the place.", on: .anywhere)
         }
     }
 
     var whenPage: some View {
         beatLayout(.when) {
-            headline("It knows when.")
-            lede("What\u{2019}s closing soon moves to the top of your list, and you get a nudge before it\u{2019}s gone.")
+            pennedHeadline("It knows when.", underlining: "when", on: .when)
+            pennedLede("What\u{2019}s closing soon moves to the top of your list, and you get a nudge before it\u{2019}s gone.", on: .when)
         }
     }
 
@@ -35,18 +35,67 @@ extension OnboardingView {
                 headline("Welcome back.")
                 lede("Your session expired. Sign in again to keep syncing. Everything you saved is still here.")
             } else {
-                headline("One list for the two of you.")
-                lede("Everything you want to go to with the people you go out with, instead of links lost in the group chat.")
+                pennedHeadline("One list for the two of you.", underlining: "two of you", on: .welcome)
+                pennedLede("Everything you want to go to with the people you go out with, instead of links lost in the group chat.", on: .welcome)
             }
-            if needsSignIn || unreachable || signingIn || preview || auth.signedIn {
+            // Apple's button is the bar's forward control; the page keeps
+            // only what the sign-in has to say.
+            if showsSignInStatus {
                 signInBlock
-                    .padding(.top, tight ? 8 : 18)
+                    .padding(.top, tight ? 4 : 10)
             }
             legalLine
                 .frame(maxWidth: .infinity)
+                .padding(.top, tight ? 0 : 4)
         }
         .animation(ease, value: signingIn)
         .animation(ease, value: unreachable)
+    }
+
+    // MARK: Pen underline
+
+    /// Has this page's demo made its move, so the key words are underlined
+    /// and the lede is up? Straight away with Reduce Motion, and with
+    /// VoiceOver, which shouldn't wait on a picture it can't see.
+    func penned(_ page: Page) -> Bool {
+        reduceMotion || voiceOver || pennedPages.contains(page)
+    }
+
+    /// The demo's key move has landed: the logo's pen underlines the words.
+    func penKeyWords(on page: Page) {
+        pennedPages.insert(page)
+    }
+
+    /// The headline, with the words that carry its idea marked for the
+    /// pen. Each word is marked on its own and the spaces between them
+    /// aren't, so where the phrase wraps the pen underlines each line's
+    /// part, and never the space left hanging at a break.
+    func pennedHeadline(_ text: String, underlining key: String, on page: Page) -> some View {
+        let flat = sideBySide ? text.replacingOccurrences(of: "\n", with: " ") : text
+        var line = Text(verbatim: flat)
+        if let range = flat.range(of: key) {
+            line = Text(verbatim: String(flat[..<range.lowerBound]))
+            for (i, word) in key.split(separator: " ").enumerated() {
+                if i > 0 { line = Text("\(line) ") }
+                line = Text("\(line)\(Text(verbatim: String(word)).customAttribute(PennedWords()))")
+            }
+            line = Text("\(line)\(String(flat[range.upperBound...]))")
+        }
+        let drawn = penned(page)
+        return line
+            .font(.displayBold(.hero))
+            .textRenderer(PenUnderline(progress: drawn ? 1 : 0, colour: AppBackground.accent))
+            .animation(reduceMotion ? nil : Animation(PenStroke(duration: 0.55)), value: drawn)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The lede rises in once the underline is down.
+    func pennedLede(_ text: String, on page: Page) -> some View {
+        let drawn = penned(page)
+        return lede(text)
+            .opacity(drawn ? 1 : 0)
+            .offset(y: drawn ? 0 : 6)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.4).delay(0.45), value: drawn)
     }
 
     /// The demo over the words; on the open Duo, side by side.
@@ -108,6 +157,11 @@ extension OnboardingView {
             Text("+\(count)")
                 .font(.footnote.weight(.bold))
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                // Part of the fan's picture, capped as the fan is: past
+                // that the count no longer fits its disc.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(AppBackground.base)
                 .frame(width: 34, height: 34)
                 .background(AppBackground.ink, in: .circle)
@@ -135,6 +189,12 @@ extension OnboardingView {
             })
     }
 
+    /// Something to say under the lede: a list that couldn't be reached,
+    /// a sign-in that failed, or a session that's moving on by itself.
+    var showsSignInStatus: Bool {
+        unreachable || note != nil || (auth.signedIn && !preview && !appleForward)
+    }
+
     var signInBlock: some View {
         VStack(spacing: 14) {
             if unreachable {
@@ -147,7 +207,7 @@ extension OnboardingView {
                 quiet("Try again") {
                     Task { await openLibrary() }
                 }
-            } else if signingIn || (auth.signedIn && !preview && note == nil) {
+            } else if auth.signedIn && !preview && !appleForward && note == nil {
                 // Signed in, this page has nothing left to ask: it moves
                 // on by itself to the first unanswered question.
                 HStack(spacing: 10) {
@@ -157,30 +217,9 @@ extension OnboardingView {
                         .foregroundStyle(AppBackground.secondaryInk)
                 }
                 .frame(height: 50)
-            } else if auth.signedIn, !preview {
+            } else if auth.signedIn, !preview, !appleForward {
                 quiet("Try again") {
                     Task { await openLibrary() }
-                }
-            } else {
-                SignInWithAppleButton(.continue) { request in
-                    AppleSignIn.prepare(request)
-                } onCompletion: { result in
-                    Task { await finishApple(result) }
-                }
-                .signInWithAppleButtonStyle(themes.current.isLight ? .black : .white)
-                .frame(height: 50)
-                .clipShape(.rect(cornerRadius: Radius.field, style: .continuous))
-                .accessibilityHint("Uses your Apple Account")
-                .disabled(!needsSignIn)
-                .opacity(needsSignIn || preview ? 1 : 0.6)
-                // Previewing the run (Settings, screenshots): Apple's
-                // button is inert, so a tap on it just turns the page.
-                .overlay {
-                    if preview {
-                        Color.clear
-                            .contentShape(.rect)
-                            .onTapGesture { advance() }
-                    }
                 }
             }
 
@@ -193,6 +232,62 @@ extension OnboardingView {
             }
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// Without a session, Sign in with Apple is the bar's way forward:
+    /// back on the left, Apple's button across the rest. It stays while
+    /// the sign-in runs, as a busy pill, until the page moves on.
+    var appleForward: Bool {
+        page == .welcome && !unreachable && (needsSignIn || preview || signingIn)
+    }
+
+    /// Apple's own button at the bar's height, as a capsule: black on the
+    /// papers, white on the dark themes, as the HIG asks. While signing
+    /// in it becomes the bar's busy pill, saying what's happening.
+    @ViewBuilder
+    var appleBarButton: some View {
+        if signingIn {
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small).tint(AppBackground.base)
+                Text("Opening your list…")
+                    .fontWeight(.semibold)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(AppBackground.base)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.control)
+            .glassEffect(.regular.tint(AppBackground.ink), in: .capsule)
+            .accessibilityElement(children: .combine)
+            .transition(.opacity)
+        } else {
+            SignInWithAppleButton(.continue) { request in
+                AppleSignIn.prepare(request)
+            } onCompletion: { result in
+                Task { await finishApple(result) }
+            }
+            .signInWithAppleButtonStyle(themes.current.isLight ? .black : .white)
+            // The style is read once when the button is made: a theme
+            // switch to or from a paper makes a new one.
+            .id(themes.current.isLight)
+            .frame(height: Self.control)
+            .clipShape(.capsule)
+            .accessibilityHint("Uses your Apple Account")
+            .disabled(!needsSignIn)
+            // Previewing the run (Settings, screenshots): Apple's button
+            // is inert, so a tap on it just turns the page.
+            .overlay {
+                if preview {
+                    Color.clear
+                        .contentShape(.capsule)
+                        .onTapGesture {
+                            Haptics.tap()
+                            advance()
+                        }
+                }
+            }
+            .transition(.opacity)
+        }
     }
 
     func finishApple(_ result: Result<ASAuthorization, Error>) async {
@@ -259,5 +354,76 @@ extension OnboardingView {
         if !pages.contains(.home), let home = chosenHome {
             fetchStarters(for: home)
         }
+    }
+}
+
+/// Marks the words a headline's pen underline runs under.
+struct PennedWords: TextAttribute {}
+
+/// Draws a headline as it is, then the logo's pen line under the words
+/// marked `PennedWords`: one slightly bowed stroke per line they sit on,
+/// drawn left to right and line after line as `progress` goes 0 to 1.
+/// Working from the laid-out runs keeps it under the words wherever the
+/// headline wraps, at any text size.
+struct PenUnderline: TextRenderer {
+    var progress: Double
+    var colour: Color
+
+    var animatableData: Double {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    /// The stroke dips a little under the last line.
+    var displayPadding: EdgeInsets { EdgeInsets(top: 0, leading: 6, bottom: 8, trailing: 8) }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        var marks: [CGRect] = []
+        for line in layout {
+            var mark: CGRect?
+            for run in line {
+                context.draw(run)
+                guard run[PennedWords.self] != nil else { continue }
+                // From the baseline down through the descenders.
+                let bounds = run.typographicBounds
+                let rect = CGRect(x: bounds.rect.minX, y: bounds.origin.y, width: bounds.width, height: bounds.descent)
+                mark = mark.map { $0.union(rect) } ?? rect
+            }
+            if let mark { marks.append(mark) }
+        }
+        guard progress > 0 else { return }
+        let total = marks.reduce(0) { $0 + $1.width }
+        var reach = progress * total
+        let pen = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
+        for mark in marks where reach > 0 {
+            let share = min(1, reach / max(mark.width, 1))
+            reach -= mark.width
+            context.stroke(stroke(under: mark).trimmedPath(from: 0, to: share), with: .color(colour), style: pen)
+        }
+    }
+
+    /// A hand's line: in a touch low, bowing a little, lifting as it leaves.
+    private func stroke(under mark: CGRect) -> Path {
+        let y = mark.minY + mark.height * 0.6
+        let start = mark.minX - 2
+        let width = mark.maxX + 4 - start
+        var path = Path()
+        path.move(to: CGPoint(x: start, y: y + 1))
+        path.addCurve(
+            to: CGPoint(x: start + width, y: y - 2),
+            control1: CGPoint(x: start + width * 0.35, y: y + 3.5),
+            control2: CGPoint(x: start + width * 0.7, y: y + 2.5)
+        )
+        return path
+    }
+}
+
+/// The pen's pace: the write-on's minimum-jerk reach over a fixed time.
+struct PenStroke: CustomAnimation {
+    var duration: TimeInterval
+
+    func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
+        guard time < duration else { return nil }
+        return value.scaled(by: CanWeGoLogoTimeline.minimumJerk(time / duration))
     }
 }

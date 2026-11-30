@@ -218,7 +218,7 @@ final class ThemeStore {
         // Retired themes hand over to their nearest: cream to oat, umber to
         // terracotta (saved, and its icon swapped on the next background).
         let initial = stored.flatMap(AppTheme.init(rawValue:))
-            ?? Self.successor(of: stored)
+            ?? (stored == nil ? Self.firstRun : Self.successor(of: stored))
         current = initial
         scheme = initial
         if stored == "umber", ProcessInfo.processInfo.environment["CWG_THEME"] == nil {
@@ -332,6 +332,14 @@ final class ThemeStore {
     #if !APP_EXTENSION
     private var iconSyncItem: DispatchWorkItem?
     #endif
+
+    /// A fresh install opens on the paper or the midnight the first run
+    /// will pick from the system appearance (`preselectTheme`), the same
+    /// pair the launch screen's `LaunchBackground` follows, so nothing
+    /// flashes between the launch screen and the first page.
+    private static var firstRun: AppTheme {
+        UITraitCollection.current.userInterfaceStyle == .light ? .oat : .midnight
+    }
 
     static func successor(of retired: String?) -> AppTheme {
         retired.flatMap { ThemePalette.retired[$0] }.flatMap(AppTheme.init(rawValue:)) ?? .midnight

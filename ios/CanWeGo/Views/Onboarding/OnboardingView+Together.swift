@@ -21,7 +21,7 @@ extension OnboardingView {
                 .disabled(joined)
             choiceTile("person.2.fill", "Me and others",
                        "One list you share with a partner or friends. You\u{2019}ll invite them next.",
-                       selected: together == .start) { chooseTogether(.start) }
+                       selected: together == .start, faces: true) { chooseTogether(.start) }
                 .disabled(joined)
 
             if together == .code {
@@ -51,34 +51,54 @@ extension OnboardingView {
     }
 
     /// One answer to a page's question: a glass slab with a radio mark.
-    /// Picking only selects; the bottom bar's Continue turns the page.
+    /// Chosen, it fills with the ink and its words turn to the page's
+    /// colour, the way the bar's forward pill reads; "Me and others"
+    /// gains two faces in its icon. Picking only selects; the bottom
+    /// bar's Continue turns the page.
     func choiceTile(
         _ icon: String, _ title: String, _ detail: String,
-        selected: Bool, action: @escaping () -> Void
+        selected: Bool, faces: Bool = false, action: @escaping () -> Void
     ) -> some View {
         Button {
-            Haptics.tap()
+            // The faces bring their own touch as they land.
+            if !(faces && !selected) { Haptics.tap() }
             action()
         } label: {
             HStack(alignment: .center, spacing: 12) {
-                row(icon, title, detail)
+                HStack(alignment: .top, spacing: 14) {
+                    ChoiceIcon(symbol: icon, faces: faces && selected, ring: AppBackground.ink)
+                        .frame(width: 24)
+                        .padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.subheadline.weight(.semibold))
+                        Text(detail)
+                            .font(.footnote)
+                            .foregroundStyle(selected ? AppBackground.base.opacity(themes.highContrast ? 1 : 0.8) : AppBackground.secondaryInk)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
                 Spacer(minLength: 0)
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.title3.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(AppBackground.ink.opacity(selected ? 1 : 0.4))
+                    .foregroundStyle(selected ? AppBackground.base : AppBackground.tertiaryInk)
                     .contentTransition(.symbolEffect(.replace))
             }
+            .foregroundStyle(selected ? AppBackground.base : AppBackground.ink)
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
+            // The ink is laid over the glass and faded in, rather than
+            // tinting the glass: a glass tint passes through a washed-out
+            // grey on its way.
+            .background(
+                AppBackground.ink.opacity(selected ? 1 : 0),
+                in: .rect(cornerRadius: Radius.card, style: .continuous)
+            )
             .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
         }
         .buttonStyle(.plain)
-        .glassEffect(
-            selected ? .regular.tint(AppBackground.accent.opacity(0.3)).interactive() : .regular.interactive(),
-            in: .rect(cornerRadius: Radius.card, style: .continuous)
-        )
+        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Radius.card, style: .continuous))
         .disabled(frozen)
-        .animation(ease, value: selected)
+        .animation(Motion.quick.reduced(reduceMotion), value: selected)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -377,7 +397,7 @@ extension OnboardingView {
                 lede("Some of what \(who) \(groupmates.count > 1 || groupmates.isEmpty ? "have" : "has") saved so far. It\u{2019}s your list now too: edit anything, add anything.")
                 let shown = Array(groupCards.prefix(3))
                 // Newest in front: the fan runs back to front.
-                CardFan(cards: shown.reversed(), dealt: joinedDealt, liftable: true)
+                CardFan(cards: shown.reversed(), dealt: joinedDealt, liftable: true, sways: true)
                     .scaleEffect(fanScale)
                     .padding(.vertical, tight ? -22 : 0)
                     .frame(maxWidth: .infinity)
@@ -395,7 +415,72 @@ extension OnboardingView {
                         }
                     }
             }
-            themeSwatches
+            themeChooser
+        }
+    }
+}
+
+/// A choice's icon. For "Me and others", once chosen, two small faces
+/// (the avatar palette's mint and coral) pop in where the glyph was, a
+/// beat apart, each landing with a soft knock.
+private struct ChoiceIcon: View {
+    let symbol: String
+    let faces: Bool
+    /// The tile's fill, so each face is cut out of it.
+    let ring: Color
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var face: CGFloat = 16
+    @State private var shown = 0
+    /// Coming back to the page with the answer already chosen: the faces
+    /// are simply there, without the pop or the touch.
+    @State private var appeared = false
+
+    var body: some View {
+        ZStack {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .opacity(shown == 0 ? 1 : 0)
+                .scaleEffect(shown == 0 ? 1 : 0.6)
+            disc("mint", up: shown >= 1)
+                .offset(x: -face * 0.34, y: -face * 0.12)
+            disc("coral", up: shown >= 2)
+                .offset(x: face * 0.34, y: face * 0.12)
+        }
+        .frame(height: face * 1.3)
+        .accessibilityHidden(true)
+        .task(id: faces) { await pop() }
+    }
+
+    private func disc(_ colour: String, up: Bool) -> some View {
+        Circle()
+            .fill(AvatarColour.color(colour))
+            .overlay(Circle().strokeBorder(ring, lineWidth: 1.5))
+            .frame(width: face, height: face)
+            .scaleEffect(up ? 1 : 0.3)
+            .opacity(up ? 1 : 0)
+    }
+
+    private func pop() async {
+        guard appeared else {
+            appeared = true
+            shown = faces ? 2 : 0
+            return
+        }
+        guard faces else {
+            withAnimation(Motion.quick.reduced(reduceMotion)) { shown = 0 }
+            return
+        }
+        if reduceMotion {
+            withAnimation(.easeOut(duration: 0.25)) { shown = 2 }
+            Haptics.settle(0.4)
+            return
+        }
+        for n in 1...2 {
+            withAnimation(Motion.settle) { shown = n }
+            Haptics.settle(0.4)
+            try? await Task.sleep(for: .milliseconds(90))
+            guard !Task.isCancelled else { return }
         }
     }
 }

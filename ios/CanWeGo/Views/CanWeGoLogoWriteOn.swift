@@ -74,7 +74,13 @@ struct CanWeGoLogoTimeline: Sendable {
         if item.isDot {
             return raw < 1 ? max(0, 1 - pow(1 - raw, 2) * (1 - 2.2 * raw)) : 1
         }
-        return raw * raw * raw * (10 - 15 * raw + 6 * raw * raw)
+        return Self.minimumJerk(raw)
+    }
+
+    /// A hand's reach, 0...1: slow off the mark, quick through the middle,
+    /// easing into the stop. The first run's pen underlines move the same way.
+    static func minimumJerk(_ t: Double) -> Double {
+        t * t * t * (10 - 15 * t + 6 * t * t)
     }
 }
 
