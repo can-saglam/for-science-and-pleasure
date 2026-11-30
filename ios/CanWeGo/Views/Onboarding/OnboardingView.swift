@@ -163,6 +163,8 @@ struct OnboardingView: View {
     /// The pages before sign-in whose demo has made its key move, so
     /// their headlines stay underlined when they come round again.
     @State var pennedPages: Set<Page> = []
+    /// Who the welcome headline's ticker names: 0 just you, 1 two, 2 four.
+    @State var whoStep = 0
     /// The joined page's fan of the group's own saves, dealt on arrival.
     @State var joinedDealt = false
     @State var savedDealt = false
@@ -170,6 +172,8 @@ struct OnboardingView: View {
     @State var busy = false
     @State var pageWidth: CGFloat = 402
     @State var pageHeight: CGFloat = 720
+    /// The wider of the display's side safe areas: iPhone Duo's status column.
+    @State var sideInset: CGFloat = 0
     /// Everything that should freeze the bottom bar, not just server writes.
     var frozen: Bool { busy || signingIn }
     @State var note: String?
@@ -184,7 +188,38 @@ struct OnboardingView: View {
 
     var ease: Animation? { reduceMotion ? nil : .easeInOut(duration: 0.3) }
 
+    /// On iPhone Duo's outer display a preview's close button goes in the
+    /// status column, under the clock, as Settings' does, rather than over
+    /// the demo. Elsewhere the stack's bar stays hidden and the button
+    /// floats top right. (A real first run's Skip stays floating: a worded
+    /// button makes the bar run across the top instead, so the demo sits
+    /// clear under it as on other phones.)
     var body: some View {
+        NavigationStack {
+            screen
+                .toolbar {
+                    if inColumn {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button {
+                                Haptics.tap()
+                                finish()
+                            } label: {
+                                SheetCloseGlyph()
+                            }
+                            .accessibilityLabel("Close preview")
+                        }
+                    }
+                }
+                .toolbarVisibility(inColumn ? .visible : .hidden, for: .navigationBar)
+        }
+    }
+
+    /// A preview on a display with a status column down one side (iPhone
+    /// Duo folded), where a shown bar's buttons go. Told by the safe area
+    /// rather than the bars' edge, which a hidden bar doesn't report.
+    var inColumn: Bool { preview && sideInset > 40 && !sideBySide }
+
+    var screen: some View {
         ZStack {
             backdrop
             if page == .home { cityMap }
@@ -229,7 +264,7 @@ struct OnboardingView: View {
                     if let anchor = slots[page], let beat {
                         let rect = proxy[anchor]
                         let shown = page
-                        BeatDemo(beat: beat, still: reduceMotion) { penKeyWords(on: shown) }
+                        BeatDemo(beat: beat, still: reduceMotion, people: whoStep) { penKeyWords(on: shown) }
                             .frame(width: rect.width, height: rect.height)
                             .position(x: rect.midX, y: rect.midY)
                             .animation(reduceMotion ? nil : .spring(duration: 1.0, bounce: 0), value: page)
@@ -238,10 +273,12 @@ struct OnboardingView: View {
                 }
             }
 
-            if preview {
-                closeButton
-            } else if page == .anywhere || page == .when {
-                skipButton
+            if !inColumn {
+                if preview {
+                    closeButton
+                } else if page == .anywhere || page == .when {
+                    skipButton
+                }
             }
         }
         .safeAreaInset(edge: .bottom) {
@@ -288,6 +325,9 @@ struct OnboardingView: View {
                     .transaction { $0.animation = nil }
             }
             .ignoresSafeArea()
+            .onGeometryChange(for: CGFloat.self) {
+                max($0.safeAreaInsets.leading, $0.safeAreaInsets.trailing)
+            } action: { sideInset = $0 }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.6), value: index)
             .accessibilityHidden(true)
     }
@@ -358,9 +398,7 @@ struct OnboardingView: View {
             HStack {
                 Spacer()
                 Button {
-                    Haptics.tap()
-                    guard let i = pages.firstIndex(of: .welcome) else { return }
-                    withAnimation(ease) { index = i }
+                    skip()
                 } label: {
                     Text("Skip")
                         .font(.subheadline.weight(.semibold))
@@ -374,7 +412,13 @@ struct OnboardingView: View {
             Spacer()
         }
         .padding(.horizontal, 28)
-        .padding(.top, 12)
+        .padding(.top, SheetInset.close)
+    }
+
+    func skip() {
+        Haptics.tap()
+        guard let i = pages.firstIndex(of: .welcome) else { return }
+        withAnimation(ease) { index = i }
     }
 
     var closeButton: some View {
@@ -476,6 +520,9 @@ struct OnboardingView: View {
     static let control: CGFloat = 56
     /// Clears the preview's close button with room to spare.
     static let headlineTop: CGFloat = 100
+    /// Where the demo starts on the pages before sign-in: 12 points under
+    /// the Skip or close button (16 down, 44 tall), on every phone.
+    static let deckTop: CGFloat = SheetInset.close + 44 + 12
 
     var centred: Bool {
         page == .notify || sideBySide && page != .home
@@ -484,7 +531,8 @@ struct OnboardingView: View {
     func topInset(in height: CGFloat) -> CGFloat {
         if centred { return 0 }
         return switch page {
-        case .anywhere, .when, .welcome: tight ? 8 : 24
+        // With the button in the Duo's side column, nothing is over the demo.
+        case .anywhere, .when, .welcome: inColumn ? 8 : Self.deckTop
         case .home: max(Self.headlineTop, height * 0.34)
         default: tight ? Self.headlineTop - 28 : Self.headlineTop
         }

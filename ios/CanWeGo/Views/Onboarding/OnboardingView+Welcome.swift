@@ -35,7 +35,7 @@ extension OnboardingView {
                 headline("Welcome back.")
                 lede("Your session expired. Sign in again to keep syncing. Everything you saved is still here.")
             } else {
-                pennedHeadline("One list for the two of you.", underlining: "two of you", on: .welcome)
+                whoHeadline
                 pennedLede("Everything you want to go to with the people you go out with, instead of links lost in the group chat.", on: .welcome)
             }
             // Apple's button is the bar's forward control; the page keeps
@@ -50,6 +50,22 @@ extension OnboardingView {
         }
         .animation(ease, value: signingIn)
         .animation(ease, value: unreachable)
+    }
+
+    /// "One list for" over who it's for, rolling from just you to two to
+    /// four while the page is up, the cards' faces following. With Reduce
+    /// Motion it says the range at once and doesn't roll. VoiceOver hears
+    /// the idea once, not the ticker.
+    @ViewBuilder
+    var whoHeadline: some View {
+        if reduceMotion {
+            // Two lines, as the ticker's are: three would push the legal
+            // line under the bar on a small phone.
+            pennedHeadline("One list for just you,\nor up to four.", underlining: "up to four", on: .welcome)
+                .accessibilityLabel("One list for just you, or up to four of you.")
+        } else {
+            WhoHeadline(penned: penned(.welcome), step: $whoStep)
+        }
     }
 
     // MARK: Pen underline
@@ -72,17 +88,8 @@ extension OnboardingView {
     /// part, and never the space left hanging at a break.
     func pennedHeadline(_ text: String, underlining key: String, on page: Page) -> some View {
         let flat = sideBySide ? text.replacingOccurrences(of: "\n", with: " ") : text
-        var line = Text(verbatim: flat)
-        if let range = flat.range(of: key) {
-            line = Text(verbatim: String(flat[..<range.lowerBound]))
-            for (i, word) in key.split(separator: " ").enumerated() {
-                if i > 0 { line = Text("\(line) ") }
-                line = Text("\(line)\(Text(verbatim: String(word)).customAttribute(PennedWords()))")
-            }
-            line = Text("\(line)\(String(flat[range.upperBound...]))")
-        }
         let drawn = penned(page)
-        return line
+        return PennedWords.marking(key, in: flat)
             .font(.displayBold(.hero))
             .textRenderer(PenUnderline(progress: drawn ? 1 : 0, colour: AppBackground.accent))
             .animation(reduceMotion ? nil : Animation(PenStroke(duration: 0.55)), value: drawn)
@@ -109,13 +116,26 @@ extension OnboardingView {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 14) {
-                    deckSlot(page, height: tight ? BeatDemo.height * 0.72 : BeatDemo.height)
+                    deckSlot(page, height: deckHeight)
                         .padding(.bottom, tight ? 6 : 20)
                     words()
                 }
             }
         }
     }
+
+    /// The demo's height in one column. A phone's height takes it whole;
+    /// a short display gives it what the words leave, and the demo shrinks
+    /// its cards to fit, keeping the gaps between them.
+    var deckHeight: CGFloat {
+        guard tight else { return BeatDemo.height }
+        let words = Self.wordsRoom + (typeSize > .large ? 40 : 0)
+        return min(BeatDemo.height, max(200, pageHeight - topInset(in: pageHeight) - words))
+    }
+
+    /// What a short display keeps under the demo for the words and the
+    /// room over the bar, at the default text size; larger text keeps more.
+    static let wordsRoom: CGFloat = 248
 
     /// The beat each page before sign-in shows.
     var beat: Int? {
@@ -137,12 +157,17 @@ extension OnboardingView {
 
     /// Where the demo sits on a page. The demo itself is drawn above the
     /// pages and follows whichever slot is showing.
+    /// VoiceOver hears what the first page's demo shows, once, in its
+    /// place; the moving parts are hidden.
     func deckSlot(_ page: Page, height: CGFloat) -> some View {
         Color.clear
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .anchorPreference(key: DeckSlotKey.self, value: .bounds) { [page: $0] }
-            .accessibilityHidden(true)
+            .accessibilityElement()
+            .accessibilityLabel(page == .anywhere ? "A name typed in becomes a card with the photo, place and dates." : "")
+            .accessibilityAddTraits(.isImage)
+            .accessibilityHidden(page != .anywhere)
     }
 
     /// A short display's fan is shrunk whole, so the titles keep their
@@ -358,7 +383,101 @@ extension OnboardingView {
 }
 
 /// Marks the words a headline's pen underline runs under.
-struct PennedWords: TextAttribute {}
+struct PennedWords: TextAttribute {
+    /// The text, with `key`'s words marked for the pen. Each word is
+    /// marked on its own and the spaces between them aren't, so where the
+    /// phrase wraps the pen underlines each line's part, and never the
+    /// space left hanging at a break.
+    static func marking(_ key: String, in text: String) -> Text {
+        guard let range = text.range(of: key) else { return Text(verbatim: text) }
+        var line = Text(verbatim: String(text[..<range.lowerBound]))
+        for (i, word) in key.split(separator: " ").enumerated() {
+            if i > 0 { line = Text("\(line) ") }
+            line = Text("\(line)\(Text(verbatim: String(word)).customAttribute(PennedWords()))")
+        }
+        return Text("\(line)\(String(text[range.upperBound...]))")
+    }
+}
+
+/// The welcome headline: "One list for", then who it's for on a line of
+/// its own, rolling over like a split-flap board every 1.8 s, from just
+/// you to two to four and round again. The old phrase lifts out of the
+/// line as the new one rises into it, and once it lands the pen
+/// underlines it afresh. Its own line, so a longer phrase never reflows
+/// the words above. Read once by VoiceOver as the whole idea.
+struct WhoHeadline: View {
+    /// The demo's move has landed: the pen may draw and the phrase roll.
+    let penned: Bool
+    /// 0 just you, 1 the two of you, 2 all four of you: the demo's faces
+    /// follow it.
+    @Binding var step: Int
+
+    @State private var inked = false
+
+    private static let phrases = ["just you.", "the two of you.", "all four of you."]
+    /// A phrase every 1.8 s, the last half second of which is its landing.
+    private static let hold: Duration = .seconds(1.8)
+    private static let landing: Duration = .seconds(0.5)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("One list for")
+            ZStack(alignment: .leading) {
+                phrase
+                    .id(step)
+                    .transition(.asymmetric(insertion: .move(edge: .bottom), removal: .move(edge: .top)))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            // One line's window: the phrases pass through it.
+            .clipped()
+            // The pen draws on a clear copy outside the window, so the
+            // stroke's dip below the line isn't cut off.
+            .overlay(alignment: .leading) {
+                phrase
+                    .foregroundStyle(.clear)
+                    .textRenderer(PenUnderline(progress: inked ? 1 : 0, colour: AppBackground.accent))
+                    .animation(inked ? Animation(PenStroke(duration: 0.45)) : nil, value: inked)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .font(.displayBold(.hero))
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("One list for just you, or up to four of you.")
+        .task(id: penned) { await roll() }
+        .onDisappear { step = 0 }
+    }
+
+    /// The phrase with its words (not the full stop) marked for the pen.
+    /// Shrinks rather than wraps at the largest text sizes.
+    private var phrase: some View {
+        let text = Self.phrases[step]
+        return PennedWords.marking(String(text.dropLast()), in: text)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+    }
+
+    private func roll() async {
+        guard penned else {
+            inked = false
+            step = 0
+            return
+        }
+        inked = true
+        while !Task.isCancelled {
+            try? await Task.sleep(for: Self.hold - Self.landing)
+            guard !Task.isCancelled else { return }
+            var lift = Transaction()
+            lift.disablesAnimations = true
+            withTransaction(lift) { inked = false }
+            withAnimation(Motion.settle) { step = (step + 1) % Self.phrases.count }
+            // Underlined again once it has landed.
+            try? await Task.sleep(for: Self.landing)
+            guard !Task.isCancelled else { return }
+            inked = true
+        }
+    }
+}
 
 /// Draws a headline as it is, then the logo's pen line under the words
 /// marked `PennedWords`: one slightly bowed stroke per line they sit on,

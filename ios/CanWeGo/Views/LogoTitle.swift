@@ -4,22 +4,21 @@ import SwiftUI
 /// a template and tinted in the theme ink — cream on midnight and forest,
 /// black on cream, white on ink and wine.
 ///
-/// Two small moments live here. The library header, the welcome page and
-/// Settings write the mark in by hand the first time each shows in a
-/// session (`CanWeGoLogoWriteOn`). And on the library, the "?" is turned
+/// Two small moments live here. The library header and Settings write
+/// the mark in by hand the first time each shows in a session (`CanWeGoLogoWriteOn`). And on the library, the "?" is turned
 /// by pull-to-refresh: clockwise on its dot as the finger pulls, rocking
 /// while the answer is fetched, then springing home.
 struct LogoTitle: View {
     /// Where a mark writes itself in. Each place does it once per session;
     /// the next time it shows, the mark is simply there.
-    enum Moment { case library, onboarding, settings }
+    enum Moment { case library, settings }
 
     var height: CGFloat = 28
     /// The list is pulling from the server: the "?" rocks until it's done.
     var refreshing = false
     /// How far the list is pulled past its top.
     var pull: PullDistance? = nil
-    /// Writes in by hand rather than standing still. Only the three places
+    /// Writes in by hand rather than standing still. Only the two places
     /// above ask.
     var writes: Moment? = nil
 
