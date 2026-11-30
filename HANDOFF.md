@@ -1,8 +1,8 @@
 # Handoff: Can We Go?
 
 For the next AI assistant picking up this project. Read this first, then
-`README.md`, `ios/README.md` and `LAUNCH_PLAN.md`. Written 29 Nov 2026 at
-commit `7403e50` (main matches origin/main, working tree clean).
+`README.md`, `ios/README.md` and `LAUNCH_PLAN.md`. Written 29 Nov 2026;
+updated 30 Nov after Build 154 (`87448c8`, tag `build-154`).
 
 ## 1. What the project is
 
@@ -15,8 +15,9 @@ Can (the owner, the person you're working with) and Joyce. Backend is Supabase
 (Postgres with group-scoped RLS, edge functions in Deno, cron). The website
 `wegocan.com` is in `site/` on Cloudflare Pages.
 
-- Version 1.0. **TestFlight is on Build 153.** Everything after `92113bf
-  Build 153` is on `main` but not yet in a build (see section 4).
+- Version 1.0. **Build 154** (30 Nov) was archived and opened in the
+  Organizer for Can to upload; TestFlight had Build 153 before it. Build 154
+  carries everything in section 4.
 - Not launched yet. What's left before launch is in section 6.
 
 ## 2. How Can likes to work (follow these)
@@ -114,7 +115,7 @@ sleep 14; xcrun simctl io $S screenshot /tmp/shot-1.png   # first launch after i
   `CWG_INVITE`, `CWG_PAYWALL`, `CWG_CAPTURE`, `CWG_DETENT`, `CWG_EMPTY`,
   `CWG_OFFLINE`, `CWG_VISUAL`, `CWG_FORCE_UPDATE`, …
 
-## 4. What was just done (on main, not yet in TestFlight)
+## 4. What was just done (in Build 154)
 
 Since Build 153 (`92113bf`), newest last:
 
@@ -169,7 +170,8 @@ Since Build 153 (`92113bf`), newest last:
 ## 5. Immediate next steps (suggested order)
 
 1. Check the unverified items above and fix anything found.
-2. Make **Build 154** with `ios/scripts/release.sh`; Can uploads it.
+2. Confirm Can uploaded **Build 154** (already archived) and test it on a
+   device.
 3. Add builds 150–154 (capture drawer, composer, themes, Did you go?,
    onboarding B, settings A) to "Since build 83" in `LAUNCH_PLAN.md`.
 4. Then **audit group 11, Featuring** (section 6).
