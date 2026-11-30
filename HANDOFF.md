@@ -172,9 +172,9 @@ Since Build 153 (`92113bf`), newest last:
 1. Check the unverified items above and fix anything found.
 2. Confirm Can uploaded **Build 154** (already archived) and test it on a
    device.
-3. Add builds 150–154 (capture drawer, composer, themes, Did you go?,
-   onboarding B, settings A) to "Since build 83" in `LAUNCH_PLAN.md`.
-4. Then **audit group 11, Featuring** (section 6).
+3. Then **audit group 11, Featuring** (section 6). `LAUNCH_PLAN.md` is up
+   to date to build 154 (30 Nov), including which audit findings were
+   closed by choice.
 
 ## 6. The audit plan and what's left
 

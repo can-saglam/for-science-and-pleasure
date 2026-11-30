@@ -12,10 +12,11 @@ membership, invite codes first, on-device-verified Plus. Everything cut is
 parked in the post-launch backlog at the end. Phase 0 starts now; group work
 starts after it.*
 
-*Status, 24 Nov 2026: Phases 0–3 are done and most of 4–5. The phases below
-are kept as written; what shipped from build 84 to build 149 is in
-[Since build 83](#since-build-83), and what's left is under
-[Still before launch](#still-before-launch).*
+*Status, 30 Nov 2026: Phases 0–3 are done and most of 4–5; build 154 is
+the latest. The phases below are kept as written; what shipped from build 84
+to build 154 is in [Since build 83](#since-build-83), and what's left is
+under [Still before launch](#still-before-launch). The November audit's
+groups 1–10 are done; group 11 (featuring) is open.*
 
 ## Where we are (verified against the code)
 
@@ -541,6 +542,9 @@ Private Cloud Compute need 27. Revisit if the gating gets noisy.
   for every size). The "Show" picker (events / closing soon / this week /
   places / one category) was built and is shelved in `git stash`
   ("Phase 5.1 widget filters (shelved)"); no Been there button.
+  *Update, 25 Nov (build 150):* Edit Widget now offers **Show** (everything,
+  events, places, planned) and a **category**, so the home-screen widget is
+  configurable after all; widgets already placed keep showing everything.
 - **5.2 Siri and Spotlight know your saves.** A `SaveEntity`
   (`AppEntity` + `IndexedEntity`, id = the item's server UUID, so it is
   also a `SyncableEntity` across devices) replaces `SpotlightIndex`'s
@@ -693,7 +697,7 @@ Found by the rehearsal, fixed before production: tokens registered between 1a an
 - [ ] External TestFlight beta, then launch
 
 ### Phase 5
-- [x] ~~5.1 Configurable widget~~ — dropped; widget as build 78 plus a next button on medium and large
+- [x] ~~5.1 Configurable widget~~ — dropped; widget as build 78 plus a next button on medium and large. Revisited 25 Nov (build 150): Show and category settings in Edit Widget
 - [x] 5.2 Siri and Spotlight know your saves (24 Sep, after build 78). `SaveEntity` (IndexedEntity) linked to each existing Spotlight result (`associateAppEntity`, results themselves unchanged) so it reaches the semantic index; `SaveQuery` searches title / venue / area / category / who saved it. Intents: Open Save (the reminder-tap route), What's On (today / this weekend / this week / closing soon, on the home calendar and the Events page's 21-day window), What's Closing Soon, Save a Link (parse, then the share extension's inbox, so duplicate and category checks apply). App Shortcuts phrases for all four. The detail sheet carries `.appEntityIdentifier` for on-screen "this". All iOS 18.4+ API, so iOS 26 gets it too. `CanWeGoIntentTests` (UI-test target, own scheme, not in the archive): 8 `AppIntentsTesting` tests against the installed app, all passing. Left out: mark been (widget button was dropped; ask before adding it to Siri) and remind me
 - [x] 5.2b Add by voice (24 Sep, build 81). "Add something to Can We Go" → Siri asks what → a description ("the latest Anish Kapoor show at the Hayward") goes through the parser (6–40 s), an exact duplicate is answered with who saved it, a near-match is named in the question, and the read-back ("… at Hayward Gallery, on until 18 October"; "… which ended on 2 April 2024") is confirmed before it's parked in the inbox like a shared link. Also: Siri knows the app as "Can We Go" and "CanWeGo" (the display name's question mark hid it), more phrasings and period synonyms
 - [x] 5.2c One-sentence adds on iOS 27 (24 Sep, build 82). Adopts the Reminders schema's `createReminder` only (`AddSaveByVoiceIntent`): Events and Places are the lists, a save is the item (dates, been as completed, summary as note, category as tag); Siri fills the title from the sentence, so "Add the latest Anish Kapoor exhibition at Hayward Gallery to Can We Go" runs the same lookup, duplicate check, read-back and inbox as 5.2b. The schema's other fields (flag, recurrence, location trigger, section) are accepted and ignored. iOS 26 keeps the two-step version. Not adopted: update/delete (mark been by voice), `system.searchInApp`
@@ -702,13 +706,13 @@ Found by the rehearsal, fixed before production: tokens registered between 1a an
 - [ ] 5.3 follow-up: try Visual Intelligence with a real poster and a screenshot on a device
 - [x] 5.4 On-device instant draft for screenshots and text; offline drafts parse later (build 83: "First look" card while the parser works, ~2–5 s on the simulator; every field checked against the written text; offline: "Save draft" goes into the library and gets the parser's card on reconnect, or "Save for later" without Apple Intelligence goes through the inbox. Follow-up: on the phone, save a draft in Airplane Mode and check it fills in when back online)
 - [ ] 5.5 Plan our day on Private Cloud Compute, with an Evaluations suite; decide free vs Plus
-- [x] 5.6 Live Activity on the day, push-started and ended by `send-reminders` (build 83; migrations 0032–0033 and send-reminders deployed 24 Sep). Only on the day itself: "morning of" reminders and hand-picked ones, starting the moment the reminder goes off and running up to 8 hours (the system cap), gone by midnight home time; the earlier reminders stay notifications. Every group member; the reminder push is unchanged (Apple requires an alert on a push start, so it is silent). Looks like the list cards: theme colour, display face, the photo melting in from the right, a thumbnail in the Dynamic Island. No buttons, a tap opens the save. Settings → Reminders → "Live Activity on the day", on by default, per iPhone; iOS's own switch is respected too. No landscape API in the iOS 27 SDK (the system lays it out); `.small` added for Apple Watch / CarPlay. Follow-up: on the phone, check the Lock Screen and Dynamic Island on the next day-of reminder
+- [x] 5.6 Live Activity on the day, push-started and ended by `send-reminders` (build 83; migrations 0032–0033 and send-reminders deployed 24 Sep). Only on the day itself: "morning of" reminders and hand-picked ones, starting the moment the reminder goes off and running up to 8 hours (the system cap), gone by midnight home time; the earlier reminders stay notifications. Every group member; the reminder push is unchanged (Apple requires an alert on a push start, so it is silent). Looks like the list cards: theme colour, display face, the photo melting in from the right, a thumbnail in the Dynamic Island. No buttons, a tap opens the save. Settings → Reminders → "The day on your Lock Screen" (named "Live Activity on the day" until build 154), on by default, per iPhone; iOS's own switch is respected too. No landscape API in the iOS 27 SDK (the system lays it out); `.small` added for Apple Watch / CarPlay. Follow-up: on the phone, check the Lock Screen and Dynamic Island on the next day-of reminder
 - [ ] 5.7 Localisation: String Catalog, six languages reviewed by native speakers, summaries in the saver's language, localised listing
 - [ ] Featuring Nomination filed in App Store Connect once 5.2–5.3 are in TestFlight
 
 ## Since build 83
 
-Builds 84–149, 25 Sep to 24 Nov 2026. Commit messages carry the detail; this
+Builds 84–154, 25 Sep to 30 Nov 2026. Commit messages carry the detail; this
 is the shape of it.
 
 - **Reading saves (builds 84–105, 129).** The parser takes typed saves,
@@ -731,10 +735,10 @@ is the shape of it.
 - **City picks (builds 127–140).** "Trending in <home city>" from the
   city's guides (Time Out, The Infatuation…), stored whole so a tap opens a
   ready card without a lookup; `warm-cities` keeps the pools fresh by demand.
-- **Onboarding and Settings (builds 120–136, 141).** One together question,
-  ticked first saves, "Here's the idea" with the looping card strip, a
-  closing page; Settings as one page with three doors and the group as the
-  hero.
+- **Onboarding and Settings (builds 120–136, 141; reworked in 154).** The
+  build 120–141 versions (one together question, "Here's the idea" with a
+  looping card strip, a closing page; Settings as one page with three doors)
+  were replaced in build 154, below.
 - **Sharing and wegocan.com (builds 129–130).** A save travels as a
   wegocan.com link that opens it ready to save; universal links for invites
   and saves; the site (landing, invite and save pages, legal pages) on
@@ -758,13 +762,46 @@ is the shape of it.
   - release hygiene: version 1.0, `release.sh`, `deploy-functions.sh`,
     `deno.lock`.
 
+  Closed by choice rather than built: the in-app AI consent ask (A1; the
+  privacy policy names the provider instead, review risk accepted), the
+  "send to your partner" prompt after a save (P3), and longer invite codes
+  (S4; they stay six characters behind a site-wide breaker on wrong
+  guesses). Group 11, featuring, is still open: see below.
+- **Capture and themes (builds 150–153, 25–26 Nov).** The capture drawer
+  develops the photo, settles the words in and drops the pin, and its
+  status capsule becomes Save; the composer is one bar of interactive glass
+  with + inside, and its suggestions type out. Themes: lighter paper cards
+  and accents for the light themes, three new ones (Graphite, Plum, Chalk;
+  14 in all, each with its own home-screen icon; Forest Green renamed
+  Olive). A Light and Dark theme pair was tried and removed. Configurable
+  home-screen widget (Show and category). Job alerts no longer push for a
+  failure the job has recovered from.
+- **Build 154 (30 Nov): onboarding, settings, Did you go?.**
+  - Onboarding before sign-in is three animated pages showing what the app
+    does (save from anywhere, sorted by when, together), with Skip; then
+    plainer questions ("Who's it for?", "Where do you go out?", "What do
+    you want to go to first?"). The share-sheet tip follows the first save.
+  - Settings opens on your list as a pass (who's on it, the city, saved /
+    been to / since, an Invite stub), then quiet rows on a soft panel:
+    Reminders, Add plans to, Directions in, The look (every theme as a
+    miniature), Plus, Account. The list page shows each person's join date,
+    a dashed invite card, the city and join/leave; Plus, when on, is a
+    receipt.
+  - The app says **list** everywhere it used to say library or group.
+  - "Did you go?" gets a melting photo, pull feedback and a closing summary;
+    light themes keep the card photo sharp under one wash; the map's
+    not-open-yet pill reads Show / Hide.
+
 ## Still before launch
 
 - App Store assets (screenshots, description) and App Privacy labels
 - App Review kit: demo group at the cap, permanent invite code, nightly reset
-- Featuring work (audit group 11): layered icon with dark and tinted
-  variants, iPad layout, String Catalog and languages, configurable widget,
-  App Clip for invites, Accessibility Nutrition Labels, the nomination
+- Featuring work (audit group 11, not started apart from the widget):
+  layered Liquid Glass icon with dark and tinted variants for all 14
+  themes (A4), iPad layout and a String Catalog with 3–4 languages (A6),
+  App Clip for invites and the on-device draft before the server parse
+  (F1; the configurable widget part is done), Accessibility Nutrition
+  Labels and the nomination (F2)
 - On a device: Siri phrases, Visual Intelligence with a real poster, a
   day-of Live Activity, an offline draft, and two phones editing one save
 - Google Places key: daily quota caps and a budget alert
