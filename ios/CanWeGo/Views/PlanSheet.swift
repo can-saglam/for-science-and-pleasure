@@ -81,8 +81,8 @@ struct PlanRow: View {
         .font(.subheadline)
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
-        .background(AppBackground.wash(0.07), in: .rect(cornerRadius: 12, style: .continuous))
-        .contentShape(.rect(cornerRadius: 12, style: .continuous))
+        .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
+        .contentShape(.rect(cornerRadius: Radius.field, style: .continuous))
         .accessibilityHidden(true)
     }
 }
@@ -130,7 +130,7 @@ struct ShowingsLine: View {
         .font(.footnote.weight(.medium))
         .padding(.horizontal, 10)
         .frame(minHeight: 30)
-        .background(AppBackground.wash(0.07), in: .capsule)
+        .background(AppBackground.fill, in: .capsule)
         .contentShape(.capsule)
 
         let spoken = [
@@ -390,9 +390,9 @@ struct PlanSheet: View {
 
                         calendar
                             .padding(8)
-                            .background(AppBackground.wash(0.035), in: .rect(cornerRadius: 18, style: .continuous))
+                            .background(AppBackground.wash(0.035), in: .rect(cornerRadius: Radius.card, style: .continuous))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                                     .strokeBorder(AppBackground.ink.opacity(0.08), lineWidth: 1)
                             )
 
@@ -525,10 +525,10 @@ struct PlanSheet: View {
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, minHeight: 48)
             .background {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(chosen ? AppBackground.ink : AppBackground.wash(0.06))
+                RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+                    .fill(chosen ? AppBackground.ink : AppBackground.fill)
             }
-            .contentShape(.rect(cornerRadius: 12, style: .continuous))
+            .contentShape(.rect(cornerRadius: Radius.field, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(spoken(showing))
@@ -600,7 +600,7 @@ struct PlanSheet: View {
             }
             .tint(AppBackground.toggleTint)
             .padding(12)
-            .background(AppBackground.wash(0.07), in: .rect(cornerRadius: 12, style: .continuous))
+            .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
         }
     }
 
@@ -618,10 +618,10 @@ struct PlanSheet: View {
                 .padding(.horizontal, 12)
                 .frame(minHeight: 44, maxHeight: .infinity)
                 .background {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(AppBackground.ink.opacity(0.2), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+                        .strokeBorder(AppBackground.quaternaryInk, lineWidth: 1)
                 }
-                .contentShape(.rect(cornerRadius: 12, style: .continuous))
+                .contentShape(.rect(cornerRadius: Radius.field, style: .continuous))
         }
         .buttonStyle(.plain)
     }
@@ -649,10 +649,10 @@ struct PlanSheet: View {
             .padding(.vertical, 8)
             .frame(minWidth: 72, minHeight: 44, maxHeight: .infinity, alignment: .leading)
             .background {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(chosen ? AppBackground.ink : AppBackground.wash(0.06))
+                RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
+                    .fill(chosen ? AppBackground.ink : AppBackground.fill)
             }
-            .contentShape(.rect(cornerRadius: 12, style: .continuous))
+            .contentShape(.rect(cornerRadius: Radius.field, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(spoken(showing))
@@ -799,16 +799,16 @@ struct PlanSheet: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
                     .fill(selected ? AppBackground.ink : past ? .clear : AppBackground.wash(open ? 0.06 : 0.02))
             }
             .overlay {
                 if d == today && !selected {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    RoundedRectangle(cornerRadius: Radius.field, style: .continuous)
                         .strokeBorder(AppBackground.ink.opacity(0.35), lineWidth: 1)
                 }
             }
-            .contentShape(.rect(cornerRadius: 12, style: .continuous))
+            .contentShape(.rect(cornerRadius: Radius.field, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(!open)
@@ -874,7 +874,7 @@ struct PlanSheet: View {
         }
         .tint(AppBackground.toggleTint)
         .padding(12)
-        .background(AppBackground.wash(0.07), in: .rect(cornerRadius: 12, style: .continuous))
+        .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
     }
 
     /// Asked when switched on, so a no turns it back off here rather than

@@ -687,7 +687,7 @@ struct LibraryView: View {
     private func headerIcon(_ name: String) -> some View {
         Image(systemName: name)
             .fontWeight(.semibold)
-            .foregroundStyle(AppBackground.ink.opacity(0.72))
+            .foregroundStyle(AppBackground.secondaryInk)
             .redrawnPerTheme()
     }
 
@@ -896,8 +896,8 @@ struct LibraryView: View {
             // Second launch onwards, until dismissed or a share lands:
             // saves can come from the share sheet. Then the widget.
             TipView(tips.currentTip)
-                .tipBackground(AppBackground.wash(0.06))
-                .tipCornerRadius(12)
+                .tipBackground(AppBackground.fill)
+                .tipCornerRadius(Radius.field)
                 .tipImageSize(CGSize(width: 22, height: 22))
                 .padding(.top, 6)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tipHeight = $0 + 10 }
@@ -1137,7 +1137,7 @@ struct LibraryView: View {
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     Text(title)
-                        .font(.displaySmallBold(22, relativeTo: .title3))
+                        .font(.displayBold(.card))
                         .foregroundStyle(AppBackground.ink)
                     Text(message)
                         .font(.subheadline)
@@ -1367,7 +1367,7 @@ struct LibraryView: View {
                 HStack(spacing: 6) {
                     Text(archiveTitle)
                     Text("\(archiveCount)")
-                        .foregroundStyle(AppBackground.ink.opacity(SectionHeader.countOpacity))
+                        .foregroundStyle(AppBackground.tertiaryInk)
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
@@ -1377,7 +1377,7 @@ struct LibraryView: View {
                 .font(.footnote.weight(.semibold))
                 // Same ink shares as SectionHeader, so the count is always
                 // the dimmer of the two on every theme.
-                .foregroundStyle(AppBackground.ink.opacity(SectionHeader.titleOpacity))
+                .foregroundStyle(AppBackground.secondaryInk)
                 .padding(.leading, 4)
                 .padding(.top, 12)
                 .contentShape(.rect)

@@ -20,7 +20,7 @@ struct ExportSheet: View {
                 VStack(alignment: .leading, spacing: 18) {
                     Text("Everything you\u{2019}ve saved, as files any app can open. Yours to keep.")
                         .font(.subheadline)
-                        .foregroundStyle(AppBackground.ink.opacity(0.72))
+                        .foregroundStyle(AppBackground.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
 
                     VStack(alignment: .leading, spacing: 16) {
@@ -41,7 +41,7 @@ struct ExportSheet: View {
                     if count == 0 {
                         Text("Nothing to export yet.")
                             .font(.subheadline)
-                            .foregroundStyle(AppBackground.ink.opacity(0.72))
+                            .foregroundStyle(AppBackground.secondaryInk)
                             .frame(maxWidth: .infinity)
                     } else {
                         Button {
@@ -98,19 +98,23 @@ struct ExportSheet: View {
         }
     }
 
-    /// The Settings row badge, so the files read as part of that list.
+    /// A light badge with a dark glyph on every theme: the accent on the
+    /// dark ones, white on the papers.
+    private var badgeFill: Color { AppBackground.theme.isLight ? .white : AppBackground.accent }
+    private var badgeGlyph: Color { AppBackground.theme.isLight ? AppBackground.ink : AppBackground.base }
+
     private func fileRow(_ icon: String, _ title: String, _ detail: String) -> some View {
         HStack(alignment: .top, spacing: 14) {
             Image(systemName: icon)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(AppBackground.badgeGlyph)
+                .foregroundStyle(badgeGlyph)
                 .frame(width: 28, height: 28)
-                .background(AppBackground.badge.gradient, in: .rect(cornerRadius: 7, style: .continuous))
+                .background(badgeFill.gradient, in: .rect(cornerRadius: Radius.small, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline.weight(.semibold))
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(AppBackground.ink.opacity(0.72))
+                    .foregroundStyle(AppBackground.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

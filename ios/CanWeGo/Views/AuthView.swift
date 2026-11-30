@@ -32,7 +32,7 @@ struct AuthView: View {
                 }
                 .signInWithAppleButtonStyle(AppBackground.theme.isLight ? .black : .white)
                 .frame(height: 50)
-                .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                .clipShape(.rect(cornerRadius: Radius.field, style: .continuous))
                 .disabled(busy)
                 .accessibilityHint("Uses your Apple Account")
 

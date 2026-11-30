@@ -1,26 +1,61 @@
 import SwiftUI
 
+/// The display sizes. Each is tied to one text style, so it grows with
+/// Dynamic Type in step with the system text around it.
+enum DisplaySize {
+    /// First-run headlines, the paywall, the capture prompt.
+    case hero
+    /// A sheet's or drawer's title.
+    case sheet
+    /// Figures on a pass: saved, been, since.
+    case stat
+    /// A card's title in the list.
+    case card
+    /// A Settings sub-page's title in its bar.
+    case compact
+    /// A compact card's title.
+    case small
+
+    var size: CGFloat {
+        switch self {
+        case .hero: 40
+        case .sheet: 30
+        case .stat: 24
+        case .card: 22
+        case .compact: 20
+        case .small: 18
+        }
+    }
+
+    var style: Font.TextStyle {
+        switch self {
+        case .hero: .largeTitle
+        case .sheet: .title2
+        case .stat: .title3
+        case .card: .body
+        case .compact: .headline
+        case .small: .subheadline
+        }
+    }
+}
+
 /// The display face, PP Neue Gstaad, for titles; everything else is on
-/// the system font.
+/// the system font. Both cuts are the Condensed ones: they keep two-line
+/// titles short, and at card sizes the Regular reads as normal width.
 extension Font {
-    // MARK: Display face — PP Neue Gstaad
-
-    /// The normal-width bold cut. Kept for one-offs; titles across the
-    /// app (drawers, first-run, detail) now use `displaySmallBold`.
-    static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .title) -> Font {
-        .custom("PPNeueGstaad-Bold", size: size, relativeTo: style)
+    /// Card titles, in the Condensed Regular cut.
+    static func display(_ size: DisplaySize) -> Font {
+        .custom("PPNeueGstaad-CondensedRegular", size: size.size, relativeTo: size.style)
     }
 
-    /// Small titles: the name on a card in the list. The family ships no
-    /// plain Regular, so this is the Condensed cut, which at 15 to 18 pt
-    /// reads as a normal-width regular and keeps two-line titles short.
-    static func displaySmall(_ size: CGFloat, relativeTo style: Font.TextStyle = .body) -> Font {
-        .custom("PPNeueGstaad-CondensedRegular", size: size, relativeTo: style)
+    /// Headlines and titles, in the Condensed Bold cut.
+    static func displayBold(_ size: DisplaySize) -> Font {
+        .custom("PPNeueGstaad-CondensedBold", size: size.size, relativeTo: size.style)
     }
 
-    /// Same condensed cut as the card titles, in bold — every title:
-    /// the detail drawer name, sheet headers, first-run headlines.
-    static func displaySmallBold(_ size: CGFloat, relativeTo style: Font.TextStyle = .title2) -> Font {
+    /// Off the scale, for type sized by its frame (an avatar's initial)
+    /// or set by a frame that isn't text (the pass). Prefer the scale.
+    static func displayBold(size: CGFloat, relativeTo style: Font.TextStyle) -> Font {
         .custom("PPNeueGstaad-CondensedBold", size: size, relativeTo: style)
     }
 }
@@ -40,7 +75,7 @@ extension View {
                 if let title {
                     HStack(alignment: .top, spacing: 12) {
                         Text(title)
-                            .font(.displaySmallBold(30, relativeTo: .title2))
+                            .font(.displayBold(.sheet))
                             .foregroundStyle(AppBackground.ink)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)

@@ -70,7 +70,7 @@ struct ListPass: View {
                 .foregroundStyle(soft)
                 .accessibilityHidden(true)
             Text(title)
-                .font(.displaySmallBold(compact ? 30 : 36, relativeTo: .title))
+                .font(compact ? .displayBold(.sheet) : .displayBold(size: 36, relativeTo: .title))
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
                 .padding(.top, 12)
@@ -98,7 +98,7 @@ struct ListPass: View {
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value)
-                .font(.displaySmallBold(24, relativeTo: .title3))
+                .font(.displayBold(.stat))
                 .monospacedDigit()
             Text(label)
                 .font(.caption2)
@@ -169,7 +169,7 @@ private struct TightLabel: LabelStyle {
 /// A rounded ticket with a notch top and bottom where the stub tears off.
 struct TicketShape: Shape {
     let stub: CGFloat
-    var radius: CGFloat = 24
+    var radius: CGFloat = Radius.panel
     var notch: CGFloat = 11
 
     func path(in rect: CGRect) -> Path {
@@ -230,6 +230,9 @@ private struct ThemeTile: View {
     let pick: () -> Void
 
     private static let photos = ["SampleAnish", "SampleGig", "SampleToor"]
+    /// A phone screen in miniature keeps its own corner, like the bezels
+    /// in onboarding; the selection ring sits 3pt outside it, concentric.
+    private static let screen: CGFloat = 15
 
     var body: some View {
         Button(action: pick) {
@@ -238,7 +241,7 @@ private struct ThemeTile: View {
                     .aspectRatio(0.68, contentMode: .fit)
                     .padding(3)
                     .overlay(
-                        RoundedRectangle(cornerRadius: 19, style: .continuous)
+                        RoundedRectangle(cornerRadius: Self.screen + 3, style: .continuous)
                             .strokeBorder(on ? AppBackground.ink : .clear, lineWidth: 2.5)
                     )
                     .scaleEffect(on ? 1 : 0.97)
@@ -276,10 +279,10 @@ private struct ThemeTile: View {
             .frame(width: w, height: geo.size.height, alignment: .topLeading)
             .background(option.base)
         }
-        .clipShape(.rect(cornerRadius: 15, style: .continuous))
+        .clipShape(.rect(cornerRadius: Self.screen, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 15, style: .continuous)
-                .strokeBorder(AppBackground.wash(0.12), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: Self.screen, style: .continuous)
+                .strokeBorder(AppBackground.hairline, lineWidth: 0.5)
         )
     }
 

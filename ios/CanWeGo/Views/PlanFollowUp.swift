@@ -149,7 +149,7 @@ struct PlanFollowUpSheet: View {
     ) -> some View {
         let heading = VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.displaySmallBold(28, relativeTo: .title2))
+                .font(.displayBold(.sheet))
                 .fixedSize(horizontal: false, vertical: true)
             if let detail {
                 Text(detail)

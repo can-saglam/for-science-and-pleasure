@@ -70,12 +70,12 @@ extension OnboardingView {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .contentShape(.rect(cornerRadius: 18))
+            .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
         }
         .buttonStyle(.plain)
         .glassEffect(
             selected ? .regular.tint(AppBackground.accent.opacity(0.3)).interactive() : .regular.interactive(),
-            in: .rect(cornerRadius: 18)
+            in: .rect(cornerRadius: Radius.card, style: .continuous)
         )
         .disabled(frozen)
         .animation(ease, value: selected)

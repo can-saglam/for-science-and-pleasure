@@ -57,7 +57,7 @@ struct Composer: View {
     /// a capsule on one line, a rounded card as the text grows.
     private static let control: CGFloat = 40
     private static let height: CGFloat = 48
-    private static let corner: CGFloat = 24
+    private static let corner: CGFloat = Radius.panel
     /// Where the text starts, from the bar's leading edge.
     private static let inset: CGFloat = 46
 
@@ -241,7 +241,7 @@ struct Composer: View {
             .foregroundStyle(
                 canSend
                     ? AnyShapeStyle(AppBackground.onProminent)
-                    : AnyShapeStyle(AppBackground.ink.opacity(0.45))
+                    : AnyShapeStyle(AppBackground.tertiaryInk)
             )
             .background(
                 Capsule().fill(canSend
@@ -279,10 +279,10 @@ struct Composer: View {
             .resizable()
             .aspectRatio(contentMode: .fill)
             .frame(width: 64, height: 64)
-            .clipShape(.rect(cornerRadius: 14, style: .continuous))
+            .clipShape(.rect(cornerRadius: Radius.compactCard, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(AppBackground.ink.opacity(0.2), lineWidth: 1)
+                RoundedRectangle(cornerRadius: Radius.compactCard, style: .continuous)
+                    .strokeBorder(AppBackground.quaternaryInk, lineWidth: 1)
             )
             .overlay(alignment: .topTrailing) {
                 Button {

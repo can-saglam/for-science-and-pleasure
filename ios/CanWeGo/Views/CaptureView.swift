@@ -293,8 +293,10 @@ struct CaptureView: View {
 
     @ViewBuilder
     private var inputStage: some View {
+        // Sheet size, not hero: at 40 the prompt breaks over two lines,
+        // and it shares a size with the drawer title it moves into.
         Text(Voice.whereGoing)
-            .font(.displaySmallBold(32, relativeTo: .title))
+            .font(.displayBold(.sheet))
             .foregroundStyle(AppBackground.ink)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -342,7 +344,7 @@ struct CaptureView: View {
                 }
             }
             .padding(12)
-            .background(AppBackground.wash(0.06), in: .rect(cornerRadius: 12, style: .continuous))
+            .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
         }
 
         Recommendations(
@@ -430,9 +432,9 @@ struct CaptureView: View {
     private func saveForLater() {
         OfflineDrafts.enqueue(id: UUID(), text: trimmedText, imageJPEG: imageJPEG, inLibrary: false)
         Haptics.success()
-        withAnimation(.easeInOut(duration: 0.25)) { saved = true }
+        withAnimation(Motion.confirm) { saved = true }
         Task {
-            try? await Task.sleep(for: .seconds(0.6))
+            try? await Task.sleep(for: Motion.confirmHold)
             dismiss()
         }
     }
@@ -517,7 +519,7 @@ struct CaptureView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppBackground.wash(0.06), in: .rect(cornerRadius: 12, style: .continuous))
+            .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
         }
     }
 
@@ -803,9 +805,9 @@ struct CaptureView: View {
         guard let file = try? SharedInbox.write(SharedInbox.PendingSave(item: draft, userId: userId)) else { return }
         SharedInbox.markAsked(file)
         Haptics.success()
-        withAnimation(.easeInOut(duration: 0.25)) { saved = true }
+        withAnimation(Motion.confirm) { saved = true }
         Task {
-            try? await Task.sleep(for: .seconds(0.6))
+            try? await Task.sleep(for: Motion.confirmHold)
             dismiss()
         }
     }
@@ -815,9 +817,9 @@ struct CaptureView: View {
         // "Saved" and goes, but nothing is written or announced.
         if ProcessInfo.processInfo.environment["CWG_NO_SAVE"] != nil {
             Haptics.success()
-            withAnimation(.easeInOut(duration: 0.25)) { saved = true }
+            withAnimation(Motion.confirm) { saved = true }
             Task {
-                try? await Task.sleep(for: .seconds(0.6))
+                try? await Task.sleep(for: Motion.confirmHold)
                 dismiss()
             }
             return
@@ -829,11 +831,11 @@ struct CaptureView: View {
         context.saveOrReport()
         Task { await SupabaseSync.announceSave(item) }
         Haptics.success()
-        withAnimation(.easeInOut(duration: 0.25)) { saved = true }
+        withAnimation(Motion.confirm) { saved = true }
         UndoBin.shared.stashSaved(item)
         // Long enough to read "Saved", short enough not to feel like a wait.
         Task {
-            try? await Task.sleep(for: .seconds(0.6))
+            try? await Task.sleep(for: Motion.confirmHold)
             dismiss()
         }
     }
@@ -877,7 +879,7 @@ private struct NudgeNote: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.displaySmall(18, relativeTo: .headline))
+                    .font(.display(.small))
                     .foregroundStyle(AppBackground.ink)
                 Text(detail)
                     .font(.footnote)

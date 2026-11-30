@@ -24,7 +24,7 @@ struct UpdateRequiredView: View {
                     .padding(.bottom, 20)
 
                 Text("Time for an update")
-                    .font(.displaySmallBold(30, relativeTo: .title))
+                    .font(.displayBold(.sheet))
                     .foregroundStyle(AppBackground.ink)
                     .padding(.bottom, 10)
 

@@ -161,8 +161,8 @@ extension OnboardingView {
         .padding(.vertical, 15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay { Shimmer(highlight: .white.opacity(themes.current.isLight ? 0.55 : 0.10)) }
-        .clipShape(.rect(cornerRadius: 18))
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
+        .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Making the card for \(formingTitle)")
     }

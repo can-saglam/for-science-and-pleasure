@@ -339,9 +339,9 @@ struct ItemDetailView: View {
     private func confirmWent() {
         guard !done else { return }
         Haptics.success()
-        withAnimation(.easeInOut(duration: 0.2)) { done = true }
+        withAnimation(Motion.confirm) { done = true }
         Task {
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: Motion.confirmHold)
             commitDoneIfNeeded()
             close()
         }
@@ -566,7 +566,7 @@ struct ItemDetailView: View {
             : AnyLayout(HStackLayout(spacing: 8))
         return VStack(alignment: .leading, spacing: 8) {
             Text(item.title)
-                .font(.displaySmallBold(28, relativeTo: .title2))
+                .font(.displayBold(.sheet))
                 .fixedSize(horizontal: false, vertical: true)
             layout {
                 if let label = item.headerTimeLabel {
@@ -608,7 +608,7 @@ struct ItemDetailView: View {
                     )
                 } icon: {
                     Image(systemName: "calendar")
-                        .foregroundStyle(AppBackground.ink.opacity(0.45))
+                        .foregroundStyle(AppBackground.tertiaryInk)
                         .frame(width: 20)
                 }
                 .font(.subheadline)
@@ -629,7 +629,7 @@ struct ItemDetailView: View {
                 .font(.subheadline)
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(AppBackground.wash(0.06), in: .rect(cornerRadius: 14, style: .continuous))
+                .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
         }
     }
 
@@ -686,7 +686,7 @@ struct ItemDetailView: View {
             content().foregroundStyle(AppBackground.secondaryInk)
         } icon: {
             Image(systemName: symbol)
-                .foregroundStyle(AppBackground.ink.opacity(0.45))
+                .foregroundStyle(AppBackground.tertiaryInk)
                 .frame(width: 20)
         }
         .font(.subheadline)
@@ -897,12 +897,12 @@ struct PlaceMap: View {
                     .glassEffect(.regular, in: .capsule)
                     .padding(8)
             }
-            .clipShape(.rect(cornerRadius: 18, style: .continuous))
+            .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                     .strokeBorder(AppBackground.ink.opacity(0.10), lineWidth: 1)
             )
-            .contentShape(.rect(cornerRadius: 18, style: .continuous))
+            .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
             .onTapGesture {
                 if let maps = item.directionsURL {
                     Haptics.tap()

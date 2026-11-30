@@ -243,7 +243,7 @@ struct CaptureDrawer<Actions: View>: View {
             ZStack(alignment: .leading) {
                 if let title {
                     Text(words: title)
-                        .font(.displaySmallBold(28, relativeTo: .title2))
+                        .font(.displayBold(.sheet))
                         .foregroundStyle(AppBackground.ink)
                         .fixedSize(horizontal: false, vertical: true)
                         // A corrected title settles in as the old one
@@ -254,7 +254,7 @@ struct CaptureDrawer<Actions: View>: View {
                 } else if let site {
                     // The page has a name before it has a title.
                     Text(site)
-                        .font(.displaySmallBold(28, relativeTo: .title2))
+                        .font(.displayBold(.sheet))
                         .foregroundStyle(AppBackground.ink.opacity(0.3))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
@@ -439,17 +439,17 @@ struct CaptureDrawer<Actions: View>: View {
 
     private func icon(_ symbol: String) -> some View {
         Image(systemName: symbol)
-            .foregroundStyle(AppBackground.ink.opacity(0.45))
+            .foregroundStyle(AppBackground.tertiaryInk)
             .frame(width: 20)
     }
 
     /// Where the map will be, in the photo placeholder's tone.
     private var mapPlaceholder: some View {
-        RoundedRectangle(cornerRadius: 18, style: .continuous)
+        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
             .fill(AppBackground.ink.opacity(0.07))
             .frame(height: 190)
             .overlay { Shimmer(highlight: AppBackground.ink.opacity(0.06)) }
-            .clipShape(.rect(cornerRadius: 18, style: .continuous))
+            .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
             .accessibilityHidden(true)
     }
 

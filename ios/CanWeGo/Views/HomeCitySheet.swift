@@ -16,7 +16,7 @@ struct CitySearchButton: View {
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14)
                 .frame(minHeight: 34)
-                .foregroundStyle(enabled ? AppBackground.onProminent : AppBackground.ink.opacity(0.45))
+                .foregroundStyle(enabled ? AppBackground.onProminent : AppBackground.tertiaryInk)
                 .background(Capsule().fill(enabled ? AppBackground.prominent.opacity(0.92) : AppBackground.wash(0.16)))
                 .overlay(
                     Capsule().strokeBorder(
@@ -51,7 +51,7 @@ struct HomeCitySheet: View {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("The city you go out in. It sets the clock on your cards and where the map opens.")
                         .font(.subheadline)
-                        .foregroundStyle(AppBackground.ink.opacity(0.72))
+                        .foregroundStyle(AppBackground.secondaryInk)
                         .fixedSize(horizontal: false, vertical: true)
 
                     if home.isSet {
@@ -83,7 +83,7 @@ struct HomeCitySheet: View {
                     }
                     .padding(.horizontal, 18)
                     .padding(.vertical, 15)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                    .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
 
                     Text(note ?? " ")
                         .font(.footnote)
@@ -118,7 +118,7 @@ struct HomeCitySheet: View {
                                 }
                             }
                         }
-                        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                        .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
                     }
                 }
                 .padding(20)

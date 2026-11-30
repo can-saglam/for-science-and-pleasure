@@ -104,7 +104,7 @@ struct FinishedPassSheet: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("Did you go?")
-                .font(.displaySmallBold(30, relativeTo: .title2))
+                .font(.displayBold(.sheet))
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 8)
             if items.count > 1 {
@@ -126,7 +126,7 @@ struct FinishedPassSheet: View {
                 card(items[i], top: depth == 0)
                     .scaleEffect(1 - depth * 0.05, anchor: .bottom)
                     .overlay {
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
                             .fill(AppBackground.sheet.opacity(depth * 0.3))
                     }
                     .offset(y: depth * 10)
@@ -150,7 +150,7 @@ struct FinishedPassSheet: View {
                 } else if x < -Self.threshold {
                     answer(went: false)
                 } else {
-                    withAnimation(.spring(duration: 0.35, bounce: 0.3)) { drag = .zero }
+                    withAnimation(Motion.settle.reduced(reduceMotion)) { drag = .zero }
                 }
             }
     }
@@ -206,7 +206,7 @@ struct FinishedPassSheet: View {
                         .padding(.bottom, -Self.washUnderWords)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.title)
-                            .font(.displaySmall(24, relativeTo: .title3))
+                            .font(.display(.stat))
                             .lineLimit(2)
                         if let venue = venue(item) {
                             Text(venue)
@@ -222,15 +222,15 @@ struct FinishedPassSheet: View {
                 }
             }
         .background(ItemCard.background(item.accentColor))
-        .clipShape(.rect(cornerRadius: 22, style: .continuous))
+        .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
                 .strokeBorder(ItemCard.border(item.accentColor), lineWidth: 1)
         )
         .overlay {
             // Pulled toward "went", the card takes the accent's outline.
             if top {
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
                     .strokeBorder(AppBackground.accent, lineWidth: 3)
                     .opacity(max(0, pull))
             }
@@ -249,7 +249,7 @@ struct FinishedPassSheet: View {
                 .frame(height: 176)
             VStack(alignment: .leading, spacing: 4) {
                 Text(" ")
-                    .font(.displaySmall(24, relativeTo: .title3))
+                    .font(.display(.stat))
                     .lineLimit(2, reservesSpace: true)
                 Text(" ")
                     .font(.subheadline)
@@ -411,7 +411,7 @@ struct FinishedPassSheet: View {
                 .accessibilityHidden(true)
             }
             Text(outcome)
-                .font(.displaySmallBold(28, relativeTo: .title2))
+                .font(.displayBold(.sheet))
                 .accessibilityAddTraits(.isHeader)
             whereTheyAre
                 .font(.subheadline)
@@ -497,10 +497,10 @@ struct FinishedPassSheet: View {
                     .foregroundStyle(AppBackground.ink.opacity(0.4))
             }
             .background(item.accentColor.mix(with: AppBackground.sheet, by: 0.5))
-            .clipShape(.rect(cornerRadius: 17, style: .continuous))
+            .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
             // A rim of the sheet, so overlapping photos read as separate.
             .overlay(
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                     .strokeBorder(AppBackground.sheet, lineWidth: 3)
             )
     }

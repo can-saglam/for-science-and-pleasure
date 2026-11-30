@@ -66,7 +66,7 @@ struct PlusPage: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("You\u{2019}re on Free")
-                .font(.displaySmallBold(28, relativeTo: .title2))
+                .font(.displayBold(.sheet))
                 .foregroundStyle(AppBackground.ink)
                 .accessibilityAddTraits(.isHeader)
             Text("Plus gives your list more room, and space for two more people.")
@@ -102,7 +102,7 @@ struct PlusPage: View {
             }
             .foregroundStyle(print.opacity(0.72))
             Text(onFor)
-                .font(.displaySmallBold(30, relativeTo: .title))
+                .font(.displayBold(.sheet))
                 .padding(.top, 12)
                 .accessibilityAddTraits(.isHeader)
             Text(payer)
@@ -146,7 +146,7 @@ struct PlusPage: View {
         }
         .padding(20)
         .foregroundStyle(print)
-        .background(ListPass.paper, in: .rect(cornerRadius: 24, style: .continuous))
+        .background(ListPass.paper, in: .rect(cornerRadius: Radius.panel, style: .continuous))
     }
 
     private var onFor: String {
@@ -254,7 +254,7 @@ struct PlusPage: View {
                         Spacer()
                         Image(systemName: "arrow.up.forward")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(AppBackground.ink.opacity(0.45))
+                            .foregroundStyle(AppBackground.tertiaryInk)
                     }
                     .contentShape(.rect)
                 }

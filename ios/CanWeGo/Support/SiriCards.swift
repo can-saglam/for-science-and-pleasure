@@ -174,7 +174,7 @@ private struct SiriRow: View {
         }
     }
 
-    private var radius: CGFloat { large ? 18 : 14 }
+    private var radius: CGFloat { large ? Radius.card : Radius.compactCard }
     private var background: Color { ItemCard.background(row.tint) }
 
     /// The list card's quiet ink, a plain colour: the system grey turns
@@ -186,7 +186,7 @@ private struct SiriRow: View {
     private var content: some View {
         VStack(alignment: .leading, spacing: large ? 5 : 3) {
             Text(row.title)
-                .font(large ? .displaySmall(22, relativeTo: .body) : .displaySmall(18, relativeTo: .subheadline))
+                .font(.display(large ? .card : .small))
                 .lineLimit(2)
             if let place = row.place {
                 Text(place)

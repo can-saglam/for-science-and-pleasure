@@ -25,7 +25,7 @@ struct AskLibraryRow: View {
             }
         }
         .foregroundStyle(AppBackground.ink)
-        .glassEffect(.regular, in: .rect(cornerRadius: 20, style: .continuous))
+        .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
         .padding(.top, 4)
     }
 

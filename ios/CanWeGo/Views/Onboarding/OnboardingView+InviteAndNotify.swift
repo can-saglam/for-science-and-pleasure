@@ -28,9 +28,9 @@ extension OnboardingView {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Your invite code")
                             .font(.footnote)
-                            .foregroundStyle(AppBackground.ink.opacity(0.72))
+                            .foregroundStyle(AppBackground.secondaryInk)
                         Text(invite.code)
-                            .font(.displaySmallBold(30, relativeTo: .title2))
+                            .font(.displayBold(.sheet))
                             .textSelection(.enabled)
                     }
                     .accessibilityElement(children: .combine)
@@ -42,7 +42,7 @@ extension OnboardingView {
                 }
                 .padding(.horizontal, 18)
                 .padding(.vertical, 14)
-                .glassEffect(.regular, in: .rect(cornerRadius: 18))
+                .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
                 .transition(.opacity)
             } else if !inviteFailed {
                 ProgressView().controlSize(.small).padding(.vertical, 8)
@@ -138,7 +138,7 @@ extension OnboardingView {
                    // tucking the words over the phone's faded top.
                    .padding(.top, sideBySide ? 70 : 116)
                 VStack(alignment: .leading, spacing: 8) {
-                    headline("We\u{2019}ll tell you before it closes.")
+                    headline("We\u{2019}ll tell you\nbefore it closes.")
                     lede(partnerName == nil
                          ? "Pick a day to go, or ask for a nudge."
                          : "Pick a day to go, or ask for a nudge. You\u{2019}ll also hear when \(partnerName ?? "someone") adds something.")
@@ -155,10 +155,10 @@ extension OnboardingView {
                             "Turn them on in iPhone Settings and pings arrive from then on.")
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(14)
-                            .background(AppBackground.wash(0.06), in: .rect(cornerRadius: 16))
+                            .background(AppBackground.fill, in: .rect(cornerRadius: Radius.card, style: .continuous))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 16)
-                                    .strokeBorder(AppBackground.wash(0.12), lineWidth: 0.5)
+                                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                                    .strokeBorder(AppBackground.hairline, lineWidth: 0.5)
                             )
                     }
                     .buttonStyle(.plain)

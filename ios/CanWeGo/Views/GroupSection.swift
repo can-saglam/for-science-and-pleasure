@@ -267,11 +267,11 @@ struct GroupSection: View {
             .padding(16)
             // Inside the row's own rounded mask, or its corners get cut.
             .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
                     .strokeBorder(AppBackground.ink.opacity(0.3), style: StrokeStyle(lineWidth: 1.5, dash: [5, 5]))
             )
             .padding(2)
-            .contentShape(.rect(cornerRadius: 24))
+            .contentShape(.rect(cornerRadius: Radius.panel, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(ui.inviting)
@@ -368,7 +368,7 @@ struct GroupSection: View {
     private var chevron: some View {
         Image(systemName: "chevron.right")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(AppBackground.ink.opacity(0.45))
+            .foregroundStyle(AppBackground.tertiaryInk)
             .accessibilityHidden(true)
     }
 
@@ -507,7 +507,7 @@ struct EmptySeat: View {
             .font(.footnote.weight(.bold))
             .foregroundStyle(AppBackground.ink.opacity(0.8))
             .frame(width: size, height: size)
-            .overlay(Circle().strokeBorder(AppBackground.ink.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
+            .overlay(Circle().strokeBorder(AppBackground.tertiaryInk, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
             .accessibilityHidden(true)
     }
 }

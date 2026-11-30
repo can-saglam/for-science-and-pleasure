@@ -93,6 +93,13 @@
 			);
 			target = CA00000000000000000F0002 /* CanWeGoShare */;
 		};
+		CA00000000000000000A0008 /* Exceptions for "CanWeGo" folder in "CanWeGoWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Support/ThemePalette.swift,
+			);
+			target = CA00000000000000000F0003 /* CanWeGoWidget */;
+		};
 		CA00000000000000000A0006 /* Exceptions for "WidgetExtension" folder in "CanWeGoWidget" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -107,6 +114,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				CA00000000000000000A0004 /* Exceptions for "CanWeGo" folder in "CanWeGoShare" target */,
+				CA00000000000000000A0008 /* Exceptions for "CanWeGo" folder in "CanWeGoWidget" target */,
 			);
 			path = CanWeGo;
 			sourceTree = "<group>";

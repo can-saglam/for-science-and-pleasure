@@ -124,7 +124,7 @@ struct ItemCard: View {
         return "\(rounded.formatted()) km from \(HomeStore.shared.home.locality)"
     }
 
-    private var radius: CGFloat { compact ? 14 : 18 }
+    private var radius: CGFloat { compact ? Radius.compactCard : Radius.card }
     @Environment(\.openSaveID) private var openSaveID
     /// Showing in the side pane beside the list.
     private var isOpen: Bool { openSaveID == item.id }
@@ -168,7 +168,7 @@ struct ItemCard: View {
         VStack(alignment: .leading, spacing: compact ? 3 : 5) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(item.title)
-                    .font(compact ? .displaySmall(18, relativeTo: .subheadline) : .displaySmall(22, relativeTo: .body))
+                    .font(.display(compact ? .small : .card))
                     .multilineTextAlignment(.leading)
                     // Big type wraps rather than clips: a truncated title is
                     // a missing title to someone reading at that size.
@@ -650,9 +650,9 @@ struct ItemCardRow: View {
             }
             .tint(AppBackground.swipeDelete)
         }
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: compact ? 14 : 18, style: .continuous))
+        .contentShape(.contextMenuPreview, .rect(cornerRadius: compact ? Radius.compactCard : Radius.card, style: .continuous))
         // Lifted to reorder, the card alone, not the clear row around it.
-        .contentShape(.dragPreview, .rect(cornerRadius: compact ? 14 : 18, style: .continuous))
+        .contentShape(.dragPreview, .rect(cornerRadius: compact ? Radius.compactCard : Radius.card, style: .continuous))
         .contextMenu {
             if item.canPutBack {
                 Button {
@@ -747,22 +747,19 @@ struct SectionHeader: View {
     let title: String
     var count: Int? = nil
 
-    /// Title and count as fixed shares of the theme ink, not the system
-    /// `.secondary` / `.tertiary` pair: those resolve to a different grey
-    /// per theme, so the count sometimes came out *brighter* than its
-    /// title, or on the darker themes all but vanished. Same 0.72 as the
-    /// header icons; the count always sits a clear step below it.
-    static let titleOpacity = 0.72
-    static let countOpacity = 0.42
+    // Title and count on the theme's own ink levels, not the system
+    // `.secondary` / `.tertiary` pair: those resolve to a different grey
+    // per theme, so the count sometimes came out *brighter* than its
+    // title, or on the darker themes all but vanished.
 
     var body: some View {
         HStack(spacing: 6) {
             Text(title)
-                .foregroundStyle(AppBackground.ink.opacity(Self.titleOpacity))
+                .foregroundStyle(AppBackground.secondaryInk)
             if let count {
                 // Rolls 3 → 2 as a card leaves, instead of flickering.
                 Text("\(count)")
-                    .foregroundStyle(AppBackground.ink.opacity(Self.countOpacity))
+                    .foregroundStyle(AppBackground.tertiaryInk)
                     .monospacedDigit()
                     .contentTransition(.numericText(countsDown: true))
                     .animation(.snappy, value: count)

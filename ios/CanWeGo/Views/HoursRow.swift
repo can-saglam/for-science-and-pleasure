@@ -68,7 +68,7 @@ struct HoursRow: View {
 
     private var icon: some View {
         Image(systemName: "clock")
-            .foregroundStyle(AppBackground.ink.opacity(0.45))
+            .foregroundStyle(AppBackground.tertiaryInk)
             .frame(width: 20)
     }
 

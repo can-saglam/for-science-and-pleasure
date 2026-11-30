@@ -155,7 +155,7 @@ struct PlusPaywall: View {
             ForEach(members) { member in
                 VStack(spacing: 8) {
                     Text(member.initial)
-                        .font(.displaySmallBold(size * 0.44, relativeTo: .title))
+                        .font(.displayBold(size: size * 0.44, relativeTo: .title))
                         .foregroundStyle(AvatarColour.initial(member.avatarColour))
                         .frame(width: size, height: size)
                         .background(AvatarColour.color(member.avatarColour), in: .circle)
@@ -294,7 +294,7 @@ struct PlusPaywall: View {
                     .foregroundStyle(AppBackground.secondaryInk)
             }
             Text(title)
-                .font(.displaySmallBold(42, relativeTo: .largeTitle))
+                .font(.displayBold(.hero))
                 .lineSpacing(-4)
                 .accessibilityAddTraits(.isHeader)
             Text(lede)
@@ -328,7 +328,7 @@ struct PlusPaywall: View {
             }
         }
         .padding(.vertical, 6)
-        .background(AppBackground.wash(0.06), in: .rect(cornerRadius: 22, style: .continuous))
+        .background(AppBackground.fill, in: .rect(cornerRadius: Radius.panel, style: .continuous))
     }
 
     private func benefit(_ icon: String, _ title: String, _ detail: String, _ unlocked: Bool) -> some View {
@@ -425,15 +425,15 @@ struct PlusPaywall: View {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .contentShape(.rect(cornerRadius: 20))
+            .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
         }
         .buttonStyle(.plain)
         .glassEffect(
             isOn ? .regular.tint(AppBackground.ink.opacity(0.06)).interactive() : .regular.interactive(),
-            in: .rect(cornerRadius: 20)
+            in: .rect(cornerRadius: Radius.card, style: .continuous)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(AppBackground.ink.opacity(isOn ? 0.85 : 0), lineWidth: 1.5)
         )
         .accessibilityAddTraits(isOn ? .isSelected : [])

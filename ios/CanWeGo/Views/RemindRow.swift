@@ -82,7 +82,7 @@ struct RemindRow: View {
             .font(.subheadline)
             .foregroundStyle(AppBackground.ink.opacity(item.hasReminder ? 1 : 0.75))
             .frame(width: 44, height: 44)
-            .background(AppBackground.wash(0.07), in: .rect(cornerRadius: 12, style: .continuous))
+            .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
             .accessibilityHidden(true)
     }
 
@@ -104,7 +104,7 @@ struct RemindRow: View {
         .font(.subheadline)
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
-        .background(AppBackground.wash(0.07), in: .rect(cornerRadius: 12, style: .continuous))
+        .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
         .accessibilityHidden(true)
     }
 

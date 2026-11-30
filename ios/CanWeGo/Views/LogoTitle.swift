@@ -210,7 +210,7 @@ private struct TodayLabel: View {
             let date = context.date
             Text("\(date.formatted(.dateTime.weekday(.wide))), \(date.formatted(.dateTime.day().month(.wide)))")
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(AppBackground.ink.opacity(SectionHeader.titleOpacity))
+                .foregroundStyle(AppBackground.secondaryInk)
                 .lineLimit(1)
         }
     }

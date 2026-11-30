@@ -162,7 +162,7 @@ struct ShareView: View {
                 .foregroundStyle(AppBackground.warning)
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(AppBackground.wash(0.06), in: .rect(cornerRadius: 12, style: .continuous))
+                .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
 
             if canRetry, !saved {
                 Button {
@@ -231,7 +231,7 @@ struct ShareView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AppBackground.wash(0.06), in: .rect(cornerRadius: 12, style: .continuous))
+            .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
         }
     }
 
@@ -482,9 +482,9 @@ struct ShareView: View {
         do {
             try SharedInbox.write(pending)
             Haptics.success()
-            withAnimation(.easeInOut(duration: 0.25)) { saved = true }
+            withAnimation(Motion.confirm) { saved = true }
             Task {
-                try? await Task.sleep(for: .seconds(0.6))
+                try? await Task.sleep(for: Motion.confirmHold)
                 complete()
             }
         } catch {

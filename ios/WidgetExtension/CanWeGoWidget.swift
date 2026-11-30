@@ -101,57 +101,25 @@ struct NextSaveIntent: AppIntent {
 
 // MARK: - Timeline
 
+/// The app's theme, as the widget paints it. The colours come from
+/// `ThemePalette`, the same file the app draws with, so the two can't drift.
 struct ThemeSnapshot {
-    var name: String
-    var isLight: Bool
-    var paper: Color
-    var ink: Color
+    var palette: ThemePalette
+
+    var isLight: Bool { palette.isLight }
+    var paper: Color { palette.base }
+    var ink: Color { palette.ink }
 
     static func load() -> ThemeSnapshot {
         let url = Snapshot.directory?.appending(path: "theme.json")
         let data = url.flatMap { try? Data(contentsOf: $0) }
         let decoded = data.flatMap { try? JSONDecoder().decode(Payload.self, from: $0) }
-        return named(decoded?.theme ?? "midnight")
+        return ThemeSnapshot(palette: .named(decoded?.theme ?? "midnight"))
     }
 
     private struct Payload: Codable {
         var theme: String
         var isLight: Bool?
-    }
-
-    private static func named(_ name: String) -> ThemeSnapshot {
-        switch name {
-        // Retired; anyone still on it lands on oat, as the app does.
-        case "cream", "oat":
-            ThemeSnapshot(name: "oat", isLight: true, paper: Color.fromHex("#E3DDCF") ?? .white, ink: Color.fromHex("#3E2C14") ?? .black)
-        case "forest":
-            ThemeSnapshot(name: name, isLight: false, paper: Color.fromHex("#323316") ?? .black, ink: Color.fromHex("#F6E2B6") ?? .white)
-        case "wine":
-            ThemeSnapshot(name: name, isLight: false, paper: Color.fromHex("#440015") ?? .black, ink: .white)
-        case "ink":
-            ThemeSnapshot(name: name, isLight: false, paper: .black, ink: .white)
-        case "graphite":
-            ThemeSnapshot(name: name, isLight: false, paper: Color.fromHex("#1F2023") ?? .black, ink: Color.fromHex("#F4F1EA") ?? .white)
-        case "plum":
-            ThemeSnapshot(name: name, isLight: false, paper: Color.fromHex("#2E1437") ?? .black, ink: .white)
-        case "chalk":
-            ThemeSnapshot(name: name, isLight: true, paper: Color.fromHex("#F4F3EF") ?? .white, ink: Color.fromHex("#16171A") ?? .black)
-        case "cobalt":
-            ThemeSnapshot(name: name, isLight: false, paper: Color.fromHex("#365AA8") ?? .black, ink: Color.fromHex("#FAF8F0") ?? .white)
-        case "moss":
-            ThemeSnapshot(name: name, isLight: false, paper: Color.fromHex("#465A37") ?? .black, ink: Color.fromHex("#FAF8F0") ?? .white)
-        // Umber was retired for terracotta, as in the app.
-        case "terracotta", "umber":
-            ThemeSnapshot(name: "terracotta", isLight: false, paper: Color.fromHex("#7C3520") ?? .black, ink: Color.fromHex("#FBEFE3") ?? .white)
-        case "petrol":
-            ThemeSnapshot(name: name, isLight: false, paper: Color.fromHex("#0F4C4F") ?? .black, ink: Color.fromHex("#F6E2B6") ?? .white)
-        case "stone":
-            ThemeSnapshot(name: name, isLight: true, paper: Color.fromHex("#D9DCD6") ?? .white, ink: Color.fromHex("#0D0F0A") ?? .black)
-        case "blush":
-            ThemeSnapshot(name: name, isLight: true, paper: Color.fromHex("#EBDAD3") ?? .white, ink: Color.fromHex("#43201D") ?? .black)
-        default:
-            ThemeSnapshot(name: "midnight", isLight: false, paper: Color.fromHex("#0A107A") ?? .black, ink: Color.fromHex("#F6E2B6") ?? .white)
-        }
     }
 }
 

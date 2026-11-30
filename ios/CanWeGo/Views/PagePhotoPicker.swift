@@ -85,10 +85,10 @@ private struct PagePhotoCell: View {
                         AppBackground.wash(0.06)
                     }
                 }
-                .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                .clipShape(.rect(cornerRadius: Radius.compactCard, style: .continuous))
                 .overlay {
                     if selected {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        RoundedRectangle(cornerRadius: Radius.compactCard, style: .continuous)
                             .strokeBorder(AppBackground.accent, lineWidth: 3)
                     }
                 }

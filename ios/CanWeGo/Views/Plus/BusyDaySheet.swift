@@ -34,7 +34,7 @@ struct BusyDaySheet: View {
                     .accessibilityHidden(true)
             }
             Text("Busy day!")
-                .font(.displaySmallBold(42, relativeTo: .largeTitle))
+                .font(.displayBold(.hero))
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, cards.isEmpty ? 76 : 18)
             Text("That\u{2019}s \(PlusPaywall.spelled(DailyCap.plus)) new things today, the most anyone can add in a day. We\u{2019}ll keep this one and add it first thing tomorrow.")

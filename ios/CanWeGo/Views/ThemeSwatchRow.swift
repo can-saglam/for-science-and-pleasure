@@ -61,7 +61,7 @@ struct ThemeSwatchRow: View {
                 .overlay(Circle().fill(option.accent).frame(width: 14, height: 14))
                 .overlay(
                     Circle().strokeBorder(
-                        on ? AppBackground.ink : AppBackground.ink.opacity(0.2),
+                        on ? AppBackground.ink : AppBackground.quaternaryInk,
                         lineWidth: on ? 2.5 : 1
                     )
                 )

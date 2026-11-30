@@ -243,7 +243,7 @@ struct PlanRemindStack: View {
                 .resizable()
                 .scaledToFill()
                 .frame(width: 38, height: 38)
-                .clipShape(.rect(cornerRadius: 8.5, style: .continuous))
+                .clipShape(.rect(cornerRadius: Radius.small, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(remind.title)
@@ -259,7 +259,7 @@ struct PlanRemindStack: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .glassEffect(.regular, in: .rect(cornerRadius: 24))
+        .glassEffect(.regular, in: .rect(cornerRadius: Radius.panel, style: .continuous))
     }
 
     // MARK: Live Activity
@@ -285,7 +285,7 @@ struct PlanRemindStack: View {
     private var liveActivity: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(plan.title)
-                .font(.displaySmall(24, relativeTo: .title3))
+                .font(.display(.stat))
                 .foregroundStyle(ink)
                 .lineLimit(2)
             if let place = plan.place {
@@ -314,7 +314,7 @@ struct PlanRemindStack: View {
             }
         }
         .background(card)
-        .clipShape(.rect(cornerRadius: 22, style: .continuous))
+        .clipShape(.rect(cornerRadius: Radius.panel, style: .continuous))
         .shadow(color: .black.opacity(isLight ? 0.08 : 0.25), radius: 12, y: 6)
     }
 }

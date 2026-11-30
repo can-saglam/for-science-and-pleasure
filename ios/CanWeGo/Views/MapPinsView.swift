@@ -156,7 +156,7 @@ struct MapPinsView: View {
                                 .padding(.vertical, 3.5)
                                 .background(
                                     .black.opacity(0.62),
-                                    in: .rect(cornerRadius: 8, style: .continuous)
+                                    in: .rect(cornerRadius: Radius.small, style: .continuous)
                                 )
                                 // A fixed-width invisible box: the overlay
                                 // would otherwise propose the button's 44 pt

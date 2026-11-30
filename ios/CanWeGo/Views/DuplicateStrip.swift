@@ -33,7 +33,7 @@ struct DuplicateStrip: View {
         }
         .padding(6)
         .padding(.trailing, open == nil ? 8 : 0)
-        .background(AppBackground.wash(0.06), in: .rect(cornerRadius: 20, style: .continuous))
+        .background(AppBackground.fill, in: .rect(cornerRadius: Radius.card, style: .continuous))
     }
 
     @ViewBuilder

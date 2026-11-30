@@ -60,7 +60,7 @@ struct LegalSheet: View {
     private func view(for block: Block) -> some View {
         switch block {
         case .title(let s):
-            Text(inline(s)).font(.displaySmall(28, relativeTo: .title))
+            Text(inline(s)).font(.display(.sheet))
         case .heading(let s):
             Text(inline(s)).font(.headline).padding(.top, 8)
         case .bullet(let s):

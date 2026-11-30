@@ -254,7 +254,7 @@ struct OnboardingView: View {
         .tint(AppBackground.accent)
         // Scoped to theme changes only: scroll offsets and typing stay
         // untouched, but every ink/base/accent eases together.
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: themes.current)
+        .animation(reduceMotion ? nil : .easeInOut(duration: Motion.themeFade), value: themes.current)
         .appColorScheme()
         .task { setUp() }
         .onChange(of: scenePhase) { _, phase in
@@ -631,7 +631,7 @@ struct OnboardingView: View {
     /// to run most on one line, and short enough that it needs to.
     func headline(_ text: String) -> some View {
         Text(sideBySide ? text.replacingOccurrences(of: "\n", with: " ") : text)
-            .font(.displaySmallBold(38, relativeTo: .largeTitle))
+            .font(.displayBold(.hero))
             .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -640,14 +640,14 @@ struct OnboardingView: View {
     func lede(_ text: String) -> some View {
         Text(text)
             .font(.subheadline)
-            .foregroundStyle(AppBackground.ink.opacity(0.72))
+            .foregroundStyle(AppBackground.secondaryInk)
             .fixedSize(horizontal: false, vertical: true)
     }
 
     /// One glass slab for fields and lists.
     func slab<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         content()
-            .glassEffect(.regular, in: .rect(cornerRadius: 18))
+            .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
     }
 
     /// Optional ways out — "Somewhere else", "Skip for now": a small glass pill.
@@ -690,7 +690,7 @@ struct OnboardingView: View {
                 .padding(.top, 2)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline.weight(.semibold))
-                Text(detail).font(.footnote).foregroundStyle(AppBackground.ink.opacity(0.72))
+                Text(detail).font(.footnote).foregroundStyle(AppBackground.secondaryInk)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

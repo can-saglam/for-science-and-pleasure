@@ -65,7 +65,7 @@ struct ItemForm: View {
                     .lineLimit(2...5)
                 }
                 .padding(12)
-                .background(AppBackground.wash(0.07), in: .rect(cornerRadius: 12, style: .continuous))
+                .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
             }
         }
         // Hidden dates would still count: a place with a closing date
@@ -129,7 +129,7 @@ struct ItemForm: View {
             // the only all-caps in the app was here.
             Text(title)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(AppBackground.ink.opacity(SectionHeader.titleOpacity))
+                .foregroundStyle(AppBackground.secondaryInk)
             content()
         }
     }
@@ -141,7 +141,7 @@ struct ItemForm: View {
                 .foregroundStyle(AppBackground.ink)
         }
         .padding(12)
-        .background(AppBackground.wash(0.07), in: .rect(cornerRadius: 12, style: .continuous))
+        .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
     }
 
     /// Picked from this kind's list, so a typo can't start a category of
@@ -175,7 +175,7 @@ struct ItemForm: View {
                     .foregroundStyle(AppBackground.ink.opacity(0.35))
             }
             .padding(12)
-            .background(AppBackground.wash(0.07), in: .rect(cornerRadius: 12, style: .continuous))
+            .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -270,7 +270,7 @@ private struct OptionalDateRow: View {
         // Same filled row as the text fields, so nothing floats loose.
         .padding(.horizontal, 12)
         .frame(minHeight: 44)
-        .background(AppBackground.wash(0.07), in: .rect(cornerRadius: 12, style: .continuous))
+        .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
     }
 }
 
@@ -314,7 +314,7 @@ private struct ThumbnailField: View {
                     } label: {
                         Image(systemName: "photo.on.rectangle")
                             .font(.body)
-                            .foregroundStyle(AppBackground.ink.opacity(0.45))
+                            .foregroundStyle(AppBackground.tertiaryInk)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Pick a photo from the page")
@@ -334,7 +334,7 @@ private struct ThumbnailField: View {
                     } label: {
                         Image(systemName: "camera")
                             .font(.body)
-                            .foregroundStyle(AppBackground.ink.opacity(0.45))
+                            .foregroundStyle(AppBackground.tertiaryInk)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Take a photo")
@@ -354,7 +354,7 @@ private struct ThumbnailField: View {
                 }
             }
             .padding(12)
-            .background(AppBackground.wash(0.07), in: .rect(cornerRadius: 12, style: .continuous))
+            .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
 
             if let note {
                 Text(note)
@@ -384,7 +384,7 @@ private struct ThumbnailField: View {
 
     @ViewBuilder
     private var thumb: some View {
-        let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
         if let raw = item.imageUrl, let url = URL(string: raw) {
             CachedImage(url: url, variant: .card) { phase in
                 switch phase {

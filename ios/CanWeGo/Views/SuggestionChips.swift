@@ -51,9 +51,9 @@ struct FindingChip: View {
         .padding(.trailing, 14)
         .frame(minHeight: side)
         .frame(maxWidth: 300, alignment: .leading)
-        .background(AppBackground.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(AppBackground.fill, in: .rect(cornerRadius: Radius.card, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                 .strokeBorder(AppBackground.ink.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         }
         .accessibilityElement(children: .ignore)
@@ -113,7 +113,7 @@ struct PickChip: View {
     @ScaledMetric(relativeTo: .subheadline) private var side: CGFloat = 72
     @State private var photo: (sharp: UIImage, blurred: UIImage)?
 
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: 16, style: .continuous) }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Radius.card, style: .continuous) }
 
     private var accent: Color {
         pick.color.flatMap(Color.init(hex:)) ?? Item.fallbackAccent(pick.url)

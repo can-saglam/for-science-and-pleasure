@@ -182,7 +182,7 @@ extension OnboardingView {
                     .overlay {
                         if reading.contains(item.id) {
                             Shimmer(highlight: .white.opacity(themes.current.isLight ? 0.55 : 0.14))
-                                .clipShape(.rect(cornerRadius: 18, style: .continuous))
+                                .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
                                 .allowsHitTesting(false)
                                 .transition(.opacity)
                         }
@@ -233,7 +233,7 @@ extension OnboardingView {
                                 // lands with a soft thud sized to how far
                                 // it had to travel.
                                 let distance = hypot(value.translation.width, value.translation.height)
-                                withAnimation(reduceMotion ? .easeOut(duration: 0.25) : .spring(duration: 0.6, bounce: 0.45)) {
+                                withAnimation(Motion.settle.reduced(reduceMotion)) {
                                     pulled[i] = .zero
                                 }
                                 Task { @MainActor in
@@ -300,7 +300,7 @@ extension OnboardingView {
                 }
                 .signInWithAppleButtonStyle(themes.current.isLight ? .black : .white)
                 .frame(height: 50)
-                .clipShape(.rect(cornerRadius: 14, style: .continuous))
+                .clipShape(.rect(cornerRadius: Radius.field, style: .continuous))
                 .accessibilityHint("Uses your Apple Account")
                 .disabled(!needsSignIn)
                 .opacity(needsSignIn || preview ? 1 : 0.6)

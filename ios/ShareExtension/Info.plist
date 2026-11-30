@@ -6,7 +6,6 @@
 	<false/>
 	<key>UIAppFonts</key>
 	<array>
-		<string>PPNeueGstaad-Bold.otf</string>
 		<string>PPNeueGstaad-CondensedRegular.otf</string>
 		<string>PPNeueGstaad-CondensedBold.otf</string>
 	</array>

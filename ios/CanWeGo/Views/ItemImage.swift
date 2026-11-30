@@ -16,15 +16,15 @@ struct ItemImage: View {
                     .aspectRatio(contentMode: .fill)
                     .frame(maxWidth: .infinity)
                     .frame(height: height)
-                    .clipShape(.rect(cornerRadius: 18, style: .continuous))
+                    .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                             .strokeBorder(AppBackground.ink.opacity(0.10), lineWidth: 1)
                     )
             case .failure:
                 EmptyView()
             default:
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                     .fill(AppBackground.wash(0.05))
                     .frame(height: height)
                     .overlay(ProgressView().tint(AppBackground.ink.opacity(0.5)))

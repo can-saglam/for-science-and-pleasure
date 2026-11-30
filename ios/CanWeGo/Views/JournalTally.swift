@@ -62,15 +62,15 @@ struct JournalYearHeader: View {
         Button(action: toggle) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(verbatim: String(year))
-                    .font(.displaySmallBold(22, relativeTo: .title3))
+                    .font(.displayBold(.card))
                     .foregroundStyle(AppBackground.ink)
                 Text(count)
                     .font(.footnote)
-                    .foregroundStyle(AppBackground.ink.opacity(SectionHeader.countOpacity))
+                    .foregroundStyle(AppBackground.tertiaryInk)
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppBackground.ink.opacity(SectionHeader.titleOpacity))
+                    .foregroundStyle(AppBackground.secondaryInk)
                     .rotationEffect(.degrees(open ? 90 : 0))
                     .animation(reduceMotion ? nil : .snappy, value: open)
             }

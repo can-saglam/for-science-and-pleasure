@@ -20,7 +20,7 @@ struct SettingsView: View {
     @State private var manageSubscription = false
     /// A soft panel of the ink on the sheet, so grouped rows hold together
     /// without competing with the pass.
-    static var rowBackground: Color { AppBackground.wash(0.07) }
+    static var rowBackground: Color { AppBackground.fill }
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var context
@@ -373,7 +373,7 @@ struct SettingsView: View {
     private var chevron: some View {
         Image(systemName: "chevron.right")
             .font(.caption.weight(.semibold))
-            .foregroundStyle(AppBackground.ink.opacity(0.45))
+            .foregroundStyle(AppBackground.tertiaryInk)
             .accessibilityHidden(true)
     }
 
@@ -529,7 +529,7 @@ struct SettingsView: View {
                 }
                 Image(systemName: notificationStatus == .notDetermined ? "bell.badge" : "arrow.up.forward")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppBackground.ink.opacity(0.45))
+                    .foregroundStyle(AppBackground.tertiaryInk)
             }
             .contentShape(.rect)
         }
@@ -624,7 +624,7 @@ struct SettingsView: View {
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(AppBackground.ink.opacity(0.45))
+                                .foregroundStyle(AppBackground.tertiaryInk)
                                 .accessibilityHidden(true)
                         }
                     }
@@ -948,7 +948,7 @@ struct SettingsButton: View {
             // content; all three header icons match.
             Image(systemName: "gearshape")
                 .fontWeight(.semibold)
-                .foregroundStyle(AppBackground.ink.opacity(0.72))
+                .foregroundStyle(AppBackground.secondaryInk)
                 .redrawnPerTheme()
         }
         .accessibilityLabel("Settings")
@@ -993,7 +993,7 @@ private struct SettingsPageChrome: ViewModifier {
                 if let title {
                     ToolbarItem(placement: .principal) {
                         Text(title)
-                            .font(.displaySmallBold(20, relativeTo: .headline))
+                            .font(.displayBold(.compact))
                             .foregroundStyle(AppBackground.ink)
                             .accessibilityAddTraits(.isHeader)
                     }

@@ -50,12 +50,10 @@ enum AppTheme: String, CaseIterable, Identifiable {
 
     /// The papers — oat, stone, blush and chalk — are light pages with
     /// dark type; everything else is a dark base.
-    var isLight: Bool {
-        switch self {
-        case .oat, .stone, .blush, .chalk: true
-        default: false
-        }
-    }
+    var isLight: Bool { palette.isLight }
+
+    /// The raw colours and mixes, shared with the widget.
+    var palette: ThemePalette { .named(rawValue) }
 
     /// Cobalt, moss and terracotta sit between the deep bases and the
     /// papers: dark enough for light type, light enough that a few mixes
@@ -75,57 +73,10 @@ enum AppTheme: String, CaseIterable, Identifiable {
     /// white; graphite in a warm one; stone and chalk flip to near-black,
     /// oat to a dark brown, blush to a deep maroon; ink, wine and plum
     /// stay white.
-    var ink: Color {
-        switch self {
-        case .stone: Color(hex: "#0D0F0A") ?? .black
-        case .chalk: Color(hex: "#16171A") ?? .black
-        case .graphite: Color(hex: "#F4F1EA") ?? .white
-        case .oat: Color(hex: "#3E2C14") ?? Color(red: 0.243, green: 0.173, blue: 0.078)
-        case .blush: Color(hex: "#43201D") ?? Color(red: 0.263, green: 0.125, blue: 0.114)
-        case .midnight, .petrol, .forest: Self.forestCream
-        case .terracotta: Color(hex: "#FBEFE3") ?? .white
-        case .cobalt, .moss: Color(hex: "#FAF8F0") ?? .white
-        default: .white
-        }
-    }
+    var ink: Color { palette.ink }
 
     /// The color everything else is mixed from.
-    var base: Color {
-        switch self {
-        case .midnight:
-            (Color(hex: "#0C169D") ?? Color(red: 0.047, green: 0.086, blue: 0.616))
-                .shifted(brightness: -0.12)
-        case .cobalt:
-            Color(hex: "#365AA8") ?? Color(red: 0.212, green: 0.353, blue: 0.659)
-        case .ink:
-            .black
-        case .graphite:
-            Color(hex: "#1F2023") ?? Color(red: 0.122, green: 0.125, blue: 0.137)
-        case .plum:
-            Color(hex: "#2E1437") ?? Color(red: 0.180, green: 0.078, blue: 0.216)
-        case .chalk:
-            Color(hex: "#F4F3EF") ?? Color(red: 0.957, green: 0.953, blue: 0.937)
-        case .petrol:
-            Color(hex: "#0F4C4F") ?? Color(red: 0.059, green: 0.298, blue: 0.310)
-        case .forest:
-            Color(hex: "#323316") ?? Color(red: 0.196, green: 0.200, blue: 0.086)
-        case .moss:
-            Color(hex: "#465A37") ?? Color(red: 0.275, green: 0.353, blue: 0.216)
-        case .terracotta:
-            Color(hex: "#7C3520") ?? Color(red: 0.486, green: 0.208, blue: 0.125)
-        case .wine:
-            Color(hex: "#440015") ?? Color(red: 0.267, green: 0, blue: 0.082)
-        case .oat:
-            Color(hex: "#E3DDCF") ?? Color(red: 0.890, green: 0.867, blue: 0.812)
-        case .stone:
-            Color(hex: "#D9DCD6") ?? Color(red: 0.851, green: 0.863, blue: 0.839)
-        case .blush:
-            Color(hex: "#EBDAD3") ?? Color(red: 0.922, green: 0.855, blue: 0.827)
-        }
-    }
-
-    /// Sampled from the olive print — the running figure and the “GO”.
-    static let forestCream = Color(hex: "#F6E2B6") ?? Color(red: 0.965, green: 0.886, blue: 0.714)
+    var base: Color { palette.base }
 
     /// The matching alternate home-screen icon; nil means the primary
     /// (midnight blue) icon.
@@ -174,24 +125,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     /// midnight's periwinkle. Each paper has a deep colour of its own — a
     /// rust, a pine, a rose, and the signature blue on chalk — dark enough
     /// to hold 4.5:1 on its page.
-    var accent: Color {
-        switch self {
-        case .midnight: Color(hex: "#97A4FF") ?? .white
-        case .cobalt: Color(hex: "#D3DEFF") ?? .white
-        case .ink: .white
-        case .graphite: ink
-        case .plum: Color(hex: "#E0B8FF") ?? .white
-        case .oat: Color(hex: "#9A3F16") ?? ink
-        case .stone: Color(hex: "#2B5A45") ?? ink
-        case .blush: Color(hex: "#96334A") ?? ink
-        case .chalk: Color(hex: "#0C169D") ?? ink
-        case .petrol: Color(hex: "#9EE3DA") ?? .white
-        case .forest: Self.forestCream
-        case .moss: Color(hex: "#DCE8C8") ?? .white
-        case .terracotta: Color(hex: "#FFD3BF") ?? .white
-        case .wine: Color(hex: "#FFA2B8") ?? .white
-        }
-    }
+    var accent: Color { palette.accent }
 
     /// Accents that are just the theme's ink or a near-white — nothing
     /// to deepen into a swipe fill.
@@ -206,44 +140,22 @@ enum AppTheme: String, CaseIterable, Identifiable {
     /// slightly stronger pour to keep cards from going murky; the papers
     /// want a whisper so they still read as paper; the mid-tones already
     /// carry colour, so a little less.
-    var cardAccentMix: Double {
-        switch self {
-        case .ink: 0.30
-        case .oat, .stone, .blush, .chalk: 0.16
-        case .cobalt, .moss, .terracotta: 0.28
-        default: 0.34
-        }
-    }
+    var cardAccentMix: Double { palette.cardMix }
 
     /// How much of the ink quiet type keeps: dates, venues, counts. Each
     /// is the least that holds 4.5:1 on every page shade of its theme; a
     /// card whose save colour would fall short darkens instead
     /// (`AppBackground.readable`).
-    var secondaryStrength: Double {
-        switch self {
-        case .cobalt: 0.90
-        case .moss: 0.85
-        case .petrol: 0.80
-        case .oat, .stone, .blush, .chalk: 0.78
-        case .terracotta: 0.75
-        default: 0.70
-        }
-    }
+    var secondaryStrength: Double { palette.secondaryStrength }
 
     /// The lift that separates a card from the page behind it. Dark
     /// themes mix in their ink (white, or forest's cream); the papers mix
     /// in black so cards sit *on* the page instead of bleaching out.
     /// (Lifting them toward white was tried: a photo fading into a pale
     /// card passes through a grey haze that the darker card hides.)
-    var cardLiftColor: Color { isLight ? .black : ink }
+    var cardLiftColor: Color { palette.cardLiftColor }
 
-    var cardLiftAmount: Double {
-        switch self {
-        case .ink: 0.07
-        case .oat, .stone, .blush, .chalk: 0.05
-        default: 0.06
-        }
-    }
+    var cardLiftAmount: Double { palette.cardLift }
 }
 
 /// The chosen theme, persisted in the App Group so the share extension
@@ -357,7 +269,7 @@ final class ThemeStore {
             for window in Self.windows {
                 UIView.transition(
                     with: window,
-                    duration: 0.35,
+                    duration: Motion.themeFade,
                     options: [.transitionCrossDissolve, .allowUserInteraction],
                     animations: flip
                 )
@@ -413,7 +325,7 @@ final class ThemeStore {
             self?.syncAppIcon()
         }
         iconSyncItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45, execute: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Motion.themeFade + 0.1, execute: item)
         #endif
     }
 
@@ -422,11 +334,7 @@ final class ThemeStore {
     #endif
 
     static func successor(of retired: String?) -> AppTheme {
-        switch retired {
-        case "cream": .oat
-        case "umber": .terracotta
-        default: .midnight
-        }
+        retired.flatMap { ThemePalette.retired[$0] }.flatMap(AppTheme.init(rawValue:)) ?? .midnight
     }
 
     /// Has a theme ever been chosen on this device? False on a fresh
@@ -487,6 +395,25 @@ enum AppBackground {
         ink.opacity(ThemeStore.shared.highContrast ? 1 : theme.secondaryStrength)
     }
 
+    /// Hints, counts, disabled labels: a clear step below secondary. With
+    /// Increase Contrast it rises to secondary's usual strength, so it
+    /// still reads as the quieter of the two.
+    static var tertiaryInk: Color {
+        ink.opacity(ThemeStore.shared.highContrast ? theme.secondaryStrength : 0.45)
+    }
+
+    /// Outlines and empty marks: a dashed ring, an unpicked swatch, the
+    /// rim of a thumbnail. Doubles with Increase Contrast.
+    static var quaternaryInk: Color {
+        ink.opacity(ThemeStore.shared.highContrast ? 0.4 : 0.2)
+    }
+
+    /// The recess behind inset fields, chips and rows.
+    static var fill: Color { wash(0.07) }
+
+    /// Strokes and dividers.
+    static var hairline: Color { ink.opacity(0.12) }
+
     /// A card fill quiet type still reads on. A save colour light enough to
     /// drop `secondaryInk` under 4.5:1 (7:1 with Increase Contrast) moves
     /// toward black, or toward white on the papers, only as far as it takes,
@@ -525,7 +452,7 @@ enum AppBackground {
 
     /// Placeholder ink. The system grey disappears into the paper themes.
     static func fieldPrompt(_ title: String) -> Text {
-        Text(title).foregroundStyle(ink.opacity(0.72))
+        Text(title).foregroundStyle(secondaryInk)
     }
 
     /// The fill of a prominent pill or glass button: white on every theme,
@@ -539,13 +466,6 @@ enum AppBackground {
     /// Label on a white (or near-white) prominent glass pill.
     /// The papers print their ink; dark themes print the page colour.
     static var onProminent: Color { theme.isLight ? ink : base }
-
-    /// The small icon squircle on settings rows. Always a light badge with
-    /// a dark glyph — accent on the dark themes, white on the papers — so a
-    /// theme switch never inverts it: a cross-fade through an inversion
-    /// passes a frame where badge and glyph are the same grey.
-    static var badge: Color { theme.isLight ? .white : accent }
-    static var badgeGlyph: Color { theme.isLight ? ink : base }
 
     /// Warnings, error notes, duplicate notices. System orange reads on the
     /// dark pages but sits at ~1.5:1 on the papers, so they deepen it to
@@ -641,22 +561,6 @@ enum Contrast {
             return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
         }
         return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-    }
-}
-
-extension Color {
-    /// Small HSB nudges off a base color.
-    func shifted(hue dh: Double = 0, saturation ds: Double = 0, brightness db: Double = 0) -> Color {
-        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-        UIColor(self).getHue(&h, saturation: &s, brightness: &b, alpha: &a)
-        var nh = (Double(h) + dh).truncatingRemainder(dividingBy: 1)
-        if nh < 0 { nh += 1 }
-        return Color(
-            hue: nh,
-            saturation: min(max(Double(s) + ds, 0), 1),
-            brightness: min(max(Double(b) + db, 0), 1),
-            opacity: Double(a)
-        )
     }
 }
 

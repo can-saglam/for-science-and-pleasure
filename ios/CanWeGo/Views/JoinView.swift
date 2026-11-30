@@ -100,7 +100,7 @@ struct JoinSheet: View {
         VStack(spacing: 12) {
             Text("Tap the invite link they sent you, or type their code here. Anyone on the list can send one from Invite in their Settings.")
                 .font(.subheadline)
-                .foregroundStyle(AppBackground.ink.opacity(0.72))
+                .foregroundStyle(AppBackground.secondaryInk)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, 4)
@@ -356,6 +356,6 @@ struct InviteCodeField: View {
                 ProgressView().controlSize(.small).padding(.trailing, 18)
             }
         }
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
     }
 }
