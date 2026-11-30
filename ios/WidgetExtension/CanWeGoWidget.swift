@@ -289,6 +289,7 @@ struct RandomSaveView: View {
                 .opacity(0.45)
         )
         .clipped()
+        .accessibilityHidden(true)
     }
 
     /// The photo runs edge to edge; without one, a deep wash of the item's
@@ -299,6 +300,7 @@ struct RandomSaveView: View {
             Color.clear.overlay(
                 Image(uiImage: image)
                     .resizable()
+                    .accessibilityHidden(true)
                     .scaledToFill()
             )
             .overlay(scrim)
@@ -345,7 +347,7 @@ struct RandomSaveView: View {
             Spacer(minLength: 0)
             if let label = eyebrow(item) {
                 Text(label.uppercased())
-                    .font(.system(size: family == .systemSmall ? 9 : 10, weight: .bold))
+                    .font(.caption2.weight(.bold))
                     .tracking(0.6)
                     .foregroundStyle(typeColor.opacity(0.85))
                     .lineLimit(1)

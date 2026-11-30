@@ -323,6 +323,8 @@ struct JoinSheet: View {
 /// The invite-code field on onboarding's code page and in the Join sheet:
 /// big rounded capitals on a glass slab. Callers attach `.focused`.
 struct InviteCodeField: View {
+    @ScaledMetric(relativeTo: .title) private var fieldSize: CGFloat = 28
+
     @Binding var code: String
     var busy = false
     var onSubmit: () -> Void = {}
@@ -340,7 +342,7 @@ struct InviteCodeField: View {
             prompt: AppBackground.fieldPrompt("KV7-P2M")
         )
         .accessibilityLabel("Invite code")
-        .font(.system(size: 28, weight: .bold, design: .rounded))
+        .font(.system(size: fieldSize, weight: .bold, design: .rounded))
         .monospacedDigit()
         .multilineTextAlignment(.center)
         .textInputAutocapitalization(.characters)

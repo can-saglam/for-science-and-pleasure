@@ -559,6 +559,7 @@ struct ItemCardRow: View {
 
     @Environment(\.modelContext) private var context
     @State private var celebrate = 0
+    @Environment(\.openURL) private var openURL
     /// Set when the card is someone else's: the question before deleting it.
     @State private var askDelete: String?
     @State private var paywall: PlusReason?
@@ -608,6 +609,14 @@ struct ItemCardRow: View {
             if canPlan {
                 Button(item.upcomingPlan == nil ? "Plan a day" : "Change plan") { planning = true }
             }
+            // The rest of the long-press menu, so nothing there is touch-only.
+            if let maps = item.directionsURL {
+                Button("Open in \(TransportApp.current.name)") { openURL(maps) }
+            }
+            if let url = item.url.flatMap(URL.init(string:)) {
+                Button("Open link") { openURL(url) }
+            }
+            Button("Share") { Task { sharing = await ShareItems.sending(item) } }
         }
         .accessibilityAction(named: "Delete") { requestDelete() }
         // No full swipe: a firm scroll-adjacent drag was enough to silently
@@ -763,5 +772,8 @@ struct SectionHeader: View {
         .padding(.leading, 4)
         .padding(.top, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
+        // So the headings rotor jumps section to section.
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 }

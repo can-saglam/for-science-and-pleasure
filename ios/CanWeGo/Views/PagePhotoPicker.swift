@@ -38,7 +38,8 @@ struct PagePhotoPicker: View {
                 } else {
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                         ForEach(shown, id: \.self) { url in
-                            PagePhotoCell(url: url, selected: url.absoluteString == current) {
+                            PagePhotoCell(url: url, selected: url.absoluteString == current,
+                                          position: (shown.firstIndex(of: url) ?? 0) + 1, of: shown.count) {
                                 dropped.insert(url)
                             } choose: { colour in
                                 Haptics.success()
@@ -65,6 +66,9 @@ struct PagePhotoPicker: View {
 private struct PagePhotoCell: View {
     let url: URL
     let selected: Bool
+    /// "Photo 2 of 6", so VoiceOver can tell the cells apart.
+    let position: Int
+    let of: Int
     let unusable: () -> Void
     let choose: (String?) -> Void
     @State private var image: UIImage?
@@ -99,7 +103,7 @@ private struct PagePhotoCell: View {
         }
         .buttonStyle(.plain)
         .disabled(image == nil)
-        .accessibilityLabel(selected ? "Current photo" : "Photo from the page")
+        .accessibilityLabel(selected ? "Current photo, \(position) of \(of)" : "Photo \(position) of \(of)")
         .task {
             guard let (data, _) = try? await URLSession.shared.data(from: url),
                   let loaded = UIImage(data: data),

@@ -715,7 +715,11 @@ struct HeroPhoto: View {
     /// ease back as the card lands.
     var zoom: CGFloat = 1
 
-    var body: some View {
+    /// A picture of the save, already described by its title: VoiceOver
+    /// skips it.
+    var body: some View { content.accessibilityHidden(true) }
+
+    private var content: some View {
         Color.clear
             .frame(height: height)
             .overlay {

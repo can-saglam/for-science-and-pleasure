@@ -426,5 +426,6 @@ private struct Thumb: View {
         }
         .frame(width: side, height: side)
         .clipShape(.rect(cornerRadius: corner, style: .continuous))
+        .accessibilityHidden(true)
     }
 }

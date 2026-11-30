@@ -567,6 +567,9 @@ struct GroupPresentations: ViewModifier {
 
 /// The code, big enough to read across a table, with share and copy.
 struct InviteSheet: View {
+    /// The code is read aloud and typed in elsewhere: it grows with the text size.
+    @ScaledMetric(relativeTo: .largeTitle) private var codeSize: CGFloat = 48
+
     let invite: GroupStore.InviteResult
     let groupName: String
     @Environment(\.dismiss) private var dismiss
@@ -584,7 +587,7 @@ struct InviteSheet: View {
                 VStack(spacing: 24) {
                     VStack(spacing: 8) {
                         Text(invite.code)
-                            .font(.system(size: 48, weight: .bold, design: .rounded))
+                            .font(.system(size: codeSize, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .kerning(2)
                             .textSelection(.enabled)

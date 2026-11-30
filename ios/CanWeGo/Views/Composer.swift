@@ -234,7 +234,7 @@ struct Composer: View {
                         .frame(width: 30)
                 }
             }
-            .frame(height: 30)
+            .frame(minHeight: 30)
             // Lit (white, dark glyph) whenever there's something to send,
             // including while it's being sent, so the spinner stays
             // dark-on-white in every theme.

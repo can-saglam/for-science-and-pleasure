@@ -700,6 +700,7 @@ struct LibraryView: View {
                 .font(.subheadline)
                 .foregroundStyle(AppBackground.secondaryInk)
             TextField("", text: $query, prompt: AppBackground.fieldPrompt("Search your saves"))
+                .accessibilityLabel("Search your saves")
                 .foregroundStyle(AppBackground.ink)
                 .focused($searchFocused)
                 .submitLabel(.search)

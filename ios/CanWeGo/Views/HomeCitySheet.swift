@@ -15,7 +15,7 @@ struct CitySearchButton: View {
             Text("Search")
                 .font(.subheadline.weight(.semibold))
                 .padding(.horizontal, 14)
-                .frame(height: 34)
+                .frame(minHeight: 34)
                 .foregroundStyle(enabled ? AppBackground.onProminent : AppBackground.ink.opacity(0.45))
                 .background(Capsule().fill(enabled ? AppBackground.prominent.opacity(0.92) : AppBackground.wash(0.16)))
                 .overlay(
