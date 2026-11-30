@@ -528,6 +528,14 @@ enum AppBackground {
         Text(title).foregroundStyle(ink.opacity(0.72))
     }
 
+    /// The fill of a prominent pill or glass button: white on every theme,
+    /// named so a theme can change it in one place.
+    static var prominent: Color { .white }
+    /// Card badges, folded into the card colour where they're drawn:
+    /// "Nearby" and the closing-soon countdown.
+    static var nearbyTint: Color { .green }
+    static var urgentTint: Color { .red }
+
     /// Label on a white (or near-white) prominent glass pill.
     /// The papers print their ink; dark themes print the page colour.
     static var onProminent: Color { theme.isLight ? ink : base }
@@ -697,7 +705,7 @@ private struct ProminentGlassModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .buttonStyle(.glassProminent)
-            .tint(isEnabled ? Color.white : AppBackground.wash(0.10))
+            .tint(isEnabled ? AppBackground.prominent : AppBackground.wash(0.10))
             .foregroundStyle(isEnabled ? AppBackground.onProminent : AppBackground.ink.opacity(0.5))
     }
 }

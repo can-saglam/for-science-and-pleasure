@@ -50,6 +50,7 @@ struct SettingsView: View {
     @State private var showAuth = false
     @State private var showOnboardingPreview = false
     @State private var showSyncDetail = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var confirmSignOut = false
     @State private var signingOut = false
     @State private var unsyncedOnSignOut = false
@@ -322,8 +323,11 @@ struct SettingsView: View {
             Haptics.tap()
             action()
         } label: {
+            // At accessibility sizes the icon goes and the value moves under
+            // the title, so words get the whole width instead of breaking.
+            let big = typeSize.isAccessibilitySize
             HStack {
-                if let icon { SettingsIcon(name: icon) }
+                if let icon, !big { SettingsIcon(name: icon) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .foregroundStyle(AppBackground.ink)
@@ -331,21 +335,32 @@ struct SettingsView: View {
                         Text(subtitle)
                             .font(.footnote)
                             .foregroundStyle(warning ? AppBackground.warning : AppBackground.secondaryInk)
-                            .lineLimit(1)
+                            .lineLimit(big ? 3 : 1)
                             .truncationMode(.middle)
+                    }
+                    if big, swatch != nil || value != nil {
+                        HStack(spacing: 6) {
+                            if let swatch {
+                                Circle().fill(swatch).frame(width: 10, height: 10).accessibilityHidden(true)
+                            }
+                            if let value { Text(value) }
+                        }
+                        .foregroundStyle(AppBackground.secondaryInk)
                     }
                 }
                 Spacer(minLength: 8)
-                if let swatch {
-                    Circle()
-                        .fill(swatch)
-                        .frame(width: 10, height: 10)
-                        .accessibilityHidden(true)
-                }
-                if let value {
-                    Text(value)
-                        .foregroundStyle(AppBackground.secondaryInk)
-                        .lineLimit(1)
+                if !big {
+                    if let swatch {
+                        Circle()
+                            .fill(swatch)
+                            .frame(width: 10, height: 10)
+                            .accessibilityHidden(true)
+                    }
+                    if let value {
+                        Text(value)
+                            .foregroundStyle(AppBackground.secondaryInk)
+                            .lineLimit(1)
+                    }
                 }
                 chevron
             }

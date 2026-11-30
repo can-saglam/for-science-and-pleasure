@@ -245,7 +245,7 @@ struct Composer: View {
             )
             .background(
                 Capsule().fill(canSend
-                    ? Color.white.opacity(0.92)
+                    ? AppBackground.prominent.opacity(0.92)
                     : AppBackground.wash(0.16))
             )
             // On cream the lit white disc sits on a near-white field; a

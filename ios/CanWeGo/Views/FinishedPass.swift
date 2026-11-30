@@ -303,7 +303,7 @@ struct FinishedPassSheet: View {
                 .foregroundStyle(pull > 0 ? AppBackground.onProminent : AppBackground.ink)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(pull > 0 ? Color.white : AppBackground.sheet, in: .capsule)
+                .background(pull > 0 ? AppBackground.prominent : AppBackground.sheet, in: .capsule)
                 .padding(.top, 14)
                 .opacity(abs(pull))
         }

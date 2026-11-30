@@ -35,8 +35,9 @@ struct ListPass: View {
     /// The month the list began: its first member's.
     private var since: String? {
         guard let first = card.members.map(\.joinedAt).min() else { return nil }
-        let sameYear = Calendar.current.isDate(first, equalTo: .now, toGranularity: .year)
-        return first.formatted(sameYear ? .dateTime.month(.abbreviated) : .dateTime.month(.abbreviated).year(.twoDigits))
+        let month = first.formatted(.dateTime.month(.abbreviated))
+        let year = first.formatted(.dateTime.year(.twoDigits))
+        return "\(month) \u{2019}\(year)"
     }
 
     var body: some View {
@@ -82,7 +83,7 @@ struct ListPass: View {
                 HStack(alignment: .firstTextBaseline, spacing: 22) {
                     stat("\(saved)", "saved")
                     stat("\(been)", Voice.didGo.lowercased())
-                    if let since { stat(since, "since") }
+                    if let since { stat(since, solo ? "since" : "together since") }
                 }
                 .padding(.top, 18)
             }
@@ -149,7 +150,7 @@ struct ListPass: View {
         var parts = [title, city ?? "No city set"]
         if !compact {
             parts.append("\(saved) saved, \(been) \(Voice.didGo.lowercased())")
-            if let since { parts.append("since \(since)") }
+            if let since { parts.append("\(solo ? "since" : "together since") \(since)") }
         }
         return parts.joined(separator: ", ")
     }

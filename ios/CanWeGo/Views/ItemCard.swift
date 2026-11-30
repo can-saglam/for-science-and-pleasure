@@ -274,7 +274,7 @@ struct ItemCard: View {
     private func timeText(_ label: String) -> some View {
         let unread = item.source == ItemSource.unread
         if unread || isNearby || item.timeLabelIsUrgent {
-            let tint: Color = unread ? AppBackground.warning : isNearby ? .green : .red
+            let tint: Color = unread ? AppBackground.warning : isNearby ? AppBackground.nearbyTint : AppBackground.urgentTint
             Text(label)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(tint.mix(with: AppBackground.theme.ink, by: 0.65))

@@ -1,6 +1,7 @@
 import EventKit
 import SwiftData
 import SwiftUI
+import UserNotifications
 
 /// A save is planned or reminded, not both: the day row, with a bell beside
 /// it for a reminder instead. Choosing one drops the other. Once there's a
@@ -170,6 +171,10 @@ struct PlanSheet: View {
     var onFinish: (() -> Void)? = nil
 
     @Environment(\.dismiss) private var dismiss
+    /// Asked once, on the first plan made before notifications were
+    /// ever asked for: the moment a nudge plainly helps.
+    @AppStorage("cwg.plan.nudgeAsked") private var nudgeAsked = false
+    @State private var askNudge = false
     @Environment(\.modelContext) private var context
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.layoutDirection) private var layoutDirection
@@ -429,6 +434,19 @@ struct PlanSheet: View {
         .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
         .presentationBackground(AppBackground.sheet)
+        .alert("Want a nudge on the day?", isPresented: $askNudge) {
+            Button("Yes") {
+                #if !APP_EXTENSION
+                Task {
+                    await PushRegistrar.requestNow()
+                    dismiss()
+                }
+                #endif
+            }
+            Button("Not now", role: .cancel) { dismiss() }
+        } message: {
+            Text("Notifications tell you on the day, and when someone on your list plans something.")
+        }
         .onAppear { if typeSize.isAccessibilitySize { detent = .large } }
         .onChange(of: day) { _, day in
             resuggest()
@@ -971,6 +989,20 @@ struct PlanSheet: View {
         context.saveOrReport()
         if moved { Task { [item] in await SupabaseSync.announcePlan(item) } }
         onFinish?()
+        #if !APP_EXTENSION
+        if plan != nil, !nudgeAsked {
+            Task {
+                let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+                if status == .notDetermined {
+                    nudgeAsked = true
+                    askNudge = true
+                } else {
+                    dismiss()
+                }
+            }
+            return
+        }
+        #endif
         dismiss()
     }
 

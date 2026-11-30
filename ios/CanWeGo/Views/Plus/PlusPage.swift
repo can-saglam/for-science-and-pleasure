@@ -110,6 +110,21 @@ struct PlusPage: View {
                 .foregroundStyle(print.opacity(0.72))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
+            // Paying twice: the way to stop one, right under the line
+            // that says so.
+            if paysTwice {
+                Button {
+                    Haptics.tap()
+                    manage = true
+                } label: {
+                    Text("Stop my subscription")
+                        .font(.footnote.weight(.semibold))
+                        .underline()
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
             Line()
                 .stroke(print.opacity(0.35), style: StrokeStyle(lineWidth: 1.5, dash: [4, 4]))
                 .frame(height: 1)
@@ -140,6 +155,13 @@ struct PlusPage: View {
         case 2: "On for you both"
         default: "On for all of you"
         }
+    }
+
+    /// This person pays and so does someone else on the list.
+    private var paysTwice: Bool {
+        let holders = (card?.members ?? []).filter(\.isPlus)
+        let mine = plus.subscribed || Self.screenshot == "mine" || holders.contains { $0.userId == me }
+        return mine && holders.contains { $0.userId != me }
     }
 
     /// Whose subscription it's on, so nobody pays twice without knowing.
