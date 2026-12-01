@@ -36,9 +36,15 @@ extension OnboardingView {
                 }
 
             case .manual:
+                // One field, like Maps' search: type a city, or, while
+                // it's empty, tap the arrow to use where you are.
                 slab {
                     HStack(spacing: 10) {
-                        TextField("", text: $cityDraft, prompt: AppBackground.fieldPrompt("City"))
+                        Image(systemName: "magnifyingglass")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(AppBackground.tertiaryInk)
+                            .accessibilityHidden(true)
+                        TextField("", text: $cityDraft, prompt: AppBackground.fieldPrompt("Your city"))
                             .font(.title3)
                             .foregroundStyle(AppBackground.ink)
                             .textInputAutocapitalization(.words)
@@ -46,16 +52,26 @@ extension OnboardingView {
                             .submitLabel(.search)
                             .focused($focus, equals: .city)
                             .onSubmit { Task { await lookupCity() } }
-                        if locating {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            CitySearchButton(enabled: !cityDraft.trimmingCharacters(in: .whitespaces).isEmpty) {
-                                Task { await lookupCity() }
+                        Group {
+                            if locating {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .frame(width: 40, height: 40)
+                            } else if cityTyped {
+                                CitySearchButton(enabled: true) {
+                                    Task { await lookupCity() }
+                                }
+                            } else if !LocationStore.shared.denied {
+                                locationButton
                             }
                         }
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 15)
+                    .animation(reduceMotion ? nil : Motion.quick, value: cityTyped)
+                    .animation(reduceMotion ? nil : Motion.quick, value: locating)
+                    .padding(.leading, 16)
+                    .padding(.trailing, 8)
+                    .frame(minHeight: 56)
                 }
 
                 if !matches.isEmpty {
@@ -89,19 +105,6 @@ extension OnboardingView {
                     }
                 }
 
-                HStack(spacing: 8) {
-                    if !LocationStore.shared.denied, matches.isEmpty {
-                        chip(locating ? "Locating…" : "Use my location", icon: "location") {
-                            Task { await useLocation() }
-                        }
-                        .disabled(locating)
-                    }
-                    // Never a dead end: offline, or a city the geocoder
-                    // can't place, shouldn't hold the whole first run.
-                    if picked == nil {
-                        quiet("Skip for now") { skipHome() }
-                    }
-                }
             }
 
             noteLine
@@ -110,11 +113,23 @@ extension OnboardingView {
         .animation(ease, value: matches)
     }
 
-    /// Carries on without a home. Remembered per account so the gate
-    /// doesn't bring the page back every launch; Settings can set it.
-    func skipHome() {
-        if !preview { OnboardingGate.skipHome() }
-        advance()
+    var cityTyped: Bool { !cityDraft.trimmingCharacters(in: .whitespaces).isEmpty }
+
+    /// The arrow inside the city field: finds the city from where you are.
+    var locationButton: some View {
+        Button {
+            Haptics.tap()
+            Task { await useLocation() }
+        } label: {
+            Image(systemName: "location.fill")
+                .font(.body.weight(.semibold))
+                .foregroundStyle(AppBackground.ink)
+                .frame(width: 40, height: 40)
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("Use my location")
     }
 
     func pick(_ home: HomeStore.Home) {
