@@ -7,6 +7,9 @@ import UIKit
 /// unknown, own — are the same screen with different copy, not errors.
 struct JoinSheet: View {
     @Environment(\.dismiss) private var dismiss
+    /// Set when Join sits on top of Settings: a join closes both, so it
+    /// lands on the new list, where the banner says so.
+    @Environment(\.closeSettings) private var closeSettings
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @State private var group = GroupStore.shared
@@ -20,12 +23,12 @@ struct JoinSheet: View {
         _draft = State(initialValue: initialCode.map(Self.formatTyping) ?? "")
     }
     @State private var lookingUp = false
+    @State private var lookingUpCode: String?
     @State private var joining = false
     @State private var confirmLeave = false
     @State private var showPlus = false
     @State private var clipboardOffer = false
     @State private var note: String?
-    @State private var joinedName: String?
     @State private var detent: PresentationDetent = .medium
 
     private var code: String? { GroupStore.normaliseCode(draft) }
@@ -76,22 +79,14 @@ struct JoinSheet: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { Task { await refreshClipboardOffer() } }
         }
+        // The sixth character looks the code up: there's nothing else
+        // to wait for.
         .onChange(of: draft) { _, _ in
             preview = nil
             note = nil
+            if code != nil { Task { await lookup() } }
         }
         .sheet(isPresented: $showPlus) { PlusPaywall(reason: .seats) }
-        .alert(
-            "You\u{2019}ve joined \(joinedName ?? "the list")",
-            isPresented: Binding(
-                get: { joinedName != nil },
-                set: { if !$0 { joinedName = nil; dismiss() } }
-            )
-        ) {
-            Button("OK") { dismiss() }
-        } message: {
-            Text("Their saves are on your list now.")
-        }
     }
 
     // MARK: - Field
@@ -108,11 +103,14 @@ struct JoinSheet: View {
             InviteCodeField(code: $draft) { Task { await lookup() } }
                 .focused($focused)
 
-            PrimaryButton("Look up") {
-                Haptics.tap()
-                Task { await lookup() }
+            // A whole code looks itself up; this is only for when that
+            // didn't get through.
+            if note != nil, code != nil, !lookingUp {
+                PrimaryButton("Try again") {
+                    Haptics.tap()
+                    Task { await lookup() }
+                }
             }
-            .disabled(code == nil || lookingUp)
         }
     }
 
@@ -238,13 +236,27 @@ struct JoinSheet: View {
             note = "Invite codes are six characters: letters and numbers, no I, O, 1 or 0."
             return
         }
+        guard !(lookingUp && lookingUpCode == code) else { return }
         lookingUp = true
+        lookingUpCode = code
         note = nil
-        defer { lookingUp = false }
+        defer {
+            if lookingUpCode == code {
+                lookingUp = false
+                lookingUpCode = nil
+            }
+        }
         do {
-            preview = try await group.preview(code: code)
+            let found = try await group.preview(code: code)
+            // Typed over while it was asked: the newer code's answer wins.
+            guard self.code == code else { return }
+            preview = found
+            // Nobody pressed anything to get here: the keyboard steps
+            // aside so the list it found, and its button, are in view.
+            focused = false
             Haptics.selection()
         } catch {
+            guard self.code == code else { return }
             preview = nil
             note = (error as? MembershipError)?.message ?? SyncProblem(error).message
         }
@@ -264,8 +276,11 @@ struct JoinSheet: View {
             guard landed else {
                 throw MembershipError(message: "You\u{2019}re in, but this phone couldn\u{2019}t update the list. Try again once you\u{2019}re online.")
             }
+            // No alert to tap through: straight onto the new list, where
+            // the banner confirms it (and reads itself to VoiceOver).
             Haptics.success()
-            joinedName = preview?.name ?? group.card?.name ?? "the list"
+            (closeSettings ?? dismiss)()
+            NotificationCenter.default.post(name: .cwgBanner, object: "You\u{2019}re in. This is your list now.")
         } catch {
             note = (error as? MembershipError)?.message ?? SyncProblem(error).message
             preview = nil
@@ -308,10 +323,16 @@ struct JoinSheet: View {
 /// big rounded capitals on a glass slab. Callers attach `.focused`.
 struct InviteCodeField: View {
     @ScaledMetric(relativeTo: .title) private var fieldSize: CGFloat = 28
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Binding var code: String
     var busy = false
     var onSubmit: () -> Void = {}
+
+    /// A typed O, 0, I or 1 is refused with a shake and a soft knock,
+    /// rather than the letter quietly not appearing. Only counts under
+    /// full motion; Reduce Motion keeps the field still.
+    @State private var shakes = 0
 
     var body: some View {
         // Formatting happens in the binding's setter, in the same pass as
@@ -321,7 +342,7 @@ struct InviteCodeField: View {
             "",
             text: Binding(
                 get: { code },
-                set: { code = JoinSheet.formatTyping($0) }
+                set: { take($0) }
             ),
             prompt: AppBackground.fieldPrompt("KV7-P2M")
         )
@@ -341,5 +362,36 @@ struct InviteCodeField: View {
             }
         }
         .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
+        .keyframeAnimator(initialValue: CGFloat(0), trigger: shakes) { content, x in
+            content.offset(x: x)
+        } keyframes: { _ in
+            KeyframeTrack {
+                LinearKeyframe(8, duration: 0.05)
+                LinearKeyframe(-6, duration: 0.07)
+                LinearKeyframe(4, duration: 0.07)
+                LinearKeyframe(-2, duration: 0.06)
+                LinearKeyframe(0, duration: 0.05)
+            }
+        }
+    }
+
+    private func take(_ raw: String) {
+        // A pasted link or message: the code in it, not its first six
+        // letters.
+        if raw.count > code.count + 1, let found = GroupStore.normaliseCode(raw) {
+            code = JoinSheet.formatTyping(found)
+            return
+        }
+        let grew = raw.count > code.count
+        let refusedHere = grew && raw.uppercased().contains {
+            ($0.isLetter || $0.isNumber) && !GroupStore.codeAlphabet.contains($0)
+        }
+        code = JoinSheet.formatTyping(raw)
+        if refusedHere {
+            Haptics.settle(0.5)
+            // Said, not shown: VoiceOver hears why nothing was typed.
+            AccessibilityNotification.Announcement("Codes don\u{2019}t use O, 0, I or 1").post()
+            if !reduceMotion { shakes += 1 }
+        }
     }
 }

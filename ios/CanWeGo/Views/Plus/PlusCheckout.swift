@@ -76,6 +76,9 @@ final class PlusCheckout {
     private(set) var trialDays: [String: Int] = [:]
     private(set) var buying = false
     private(set) var restoring = false
+    /// Paid, and waiting for the server to switch the list on: the gap
+    /// between Apple's sheet closing and Plus showing.
+    private(set) var switchingOn = false
     private(set) var message: String?
 
     private let plus = PlusStore.shared
@@ -136,9 +139,32 @@ final class PlusCheckout {
     func buy(with purchase: PurchaseAction) async {
         guard let product = chosen?.product else { return }
         buying = true
-        defer { buying = false }
         message = nil
-        message = await Self.buy(product, with: purchase)
+        let (bought, said) = await Self.buy(product, with: purchase)
+        message = said
+        if bought, said == nil, PlusStore.shared.problem == nil, GroupStore.shared.card?.isPlus != true {
+            switchingOn = true
+            buying = false
+            await waitForPlus()
+        } else {
+            buying = false
+        }
+    }
+
+    /// Asks again every few seconds until the list is Plus. After about
+    /// fifteen it stops waiting out loud: the server will catch up, and
+    /// the app checks again on every launch.
+    private func waitForPlus() async {
+        let deadline = Date.now.addingTimeInterval(15)
+        while Date.now < deadline {
+            if GroupStore.shared.card?.isPlus == true { break }
+            try? await Task.sleep(for: .seconds(3))
+            await GroupStore.shared.refresh()
+        }
+        if GroupStore.shared.card?.isPlus != true {
+            message = "You\u{2019}ve paid, but Plus is taking a while to switch on. It\u{2019}ll appear by itself, or tap Restore."
+        }
+        switchingOn = false
     }
 
     func restore() async {
@@ -165,8 +191,9 @@ final class PlusCheckout {
         return days
     }
 
-    /// Nil once it's through or cancelled; otherwise what to say.
-    private static func buy(_ product: Product, with purchase: PurchaseAction) async -> String? {
+    /// Whether it went through, and what to say if anything (nil once
+    /// it's through or cancelled).
+    private static func buy(_ product: Product, with purchase: PurchaseAction) async -> (bought: Bool, message: String?) {
         // The buyer's account id rides on the purchase, so the server can
         // tell whose subscription it is without trusting the phone.
         var options: Set<Product.PurchaseOption> = []
@@ -175,14 +202,14 @@ final class PlusCheckout {
             switch try await purchase(product, options: options) {
             case .success(let verification):
                 await PlusStore.shared.handle(verification)
+                return (true, nil)
             case .pending:
-                return "Waiting for approval. Plus switches on as soon as it\u{2019}s through."
+                return (false, "Waiting for approval. Plus switches on as soon as it\u{2019}s through.")
             default:
-                break
+                return (false, nil)
             }
         } catch {
-            return "The purchase didn\u{2019}t go through. Please try again."
+            return (false, "The purchase didn\u{2019}t go through. Please try again.")
         }
-        return nil
     }
 }

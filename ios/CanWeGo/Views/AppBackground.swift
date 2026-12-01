@@ -362,8 +362,8 @@ final class ThemeStore {
     /// Flips the home-screen icon to match the theme. Safe to call often:
     /// it does nothing when the icon already matches, and the system
     /// refuses the change while the app isn't active, so callers run it
-    /// at moments the app is (a picker change, a sheet closing, onboarding
-    /// finishing).
+    /// at moments the app is (leaving The look, Settings closing). Not
+    /// per pick: iOS raises its alert on every change.
     func syncAppIcon() {
         #if !APP_EXTENSION
         let wanted = current.iconName

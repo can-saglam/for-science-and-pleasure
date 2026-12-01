@@ -7,6 +7,7 @@ import SwiftUI
 struct AuthView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var busy = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var errorMessage: String?
     private var auth: SupabaseAuth { SupabaseAuth.shared }
 
@@ -25,16 +26,38 @@ struct AuthView: View {
                 .padding(.bottom, 36)
                 .padding(.top, 72)
 
-                SignInWithAppleButton(.continue) { request in
-                    AppleSignIn.prepare(request)
-                } onCompletion: { result in
-                    Task { await finishApple(result) }
+                // Apple's sheet closes long before the list is open: the
+                // button becomes the same busy pill Welcome shows, saying
+                // what's happening, in its place.
+                Group {
+                    if busy {
+                        HStack(spacing: 10) {
+                            ProgressView().controlSize(.small).tint(AppBackground.base)
+                            Text("Opening your list\u{2026}")
+                                .fontWeight(.semibold)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                        }
+                        .foregroundStyle(AppBackground.base)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 50)
+                        .background(AppBackground.ink, in: .rect(cornerRadius: Radius.field, style: .continuous))
+                        .accessibilityElement(children: .combine)
+                        .transition(.opacity)
+                    } else {
+                        SignInWithAppleButton(.continue) { request in
+                            AppleSignIn.prepare(request)
+                        } onCompletion: { result in
+                            Task { await finishApple(result) }
+                        }
+                        .signInWithAppleButtonStyle(AppBackground.theme.isLight ? .black : .white)
+                        .frame(height: 50)
+                        .clipShape(.rect(cornerRadius: Radius.field, style: .continuous))
+                        .accessibilityHint("Uses your Apple Account")
+                        .transition(.opacity)
+                    }
                 }
-                .signInWithAppleButtonStyle(AppBackground.theme.isLight ? .black : .white)
-                .frame(height: 50)
-                .clipShape(.rect(cornerRadius: Radius.field, style: .continuous))
-                .disabled(busy)
-                .accessibilityHint("Uses your Apple Account")
+                .animation(reduceMotion ? nil : Motion.quick, value: busy)
 
                 if let errorMessage {
                     Label(errorMessage, systemImage: "exclamationmark.triangle")
@@ -65,11 +88,15 @@ struct AuthView: View {
         if case .failure(let error) = result, AppleSignIn.isCancellation(error) { return }
         busy = true
         errorMessage = nil
-        defer { busy = false }
+        AccessibilityNotification.Announcement("Opening your list").post()
         do {
             try await AppleSignIn.complete(result)
+            // Stays busy on success: whoever presented this closes it as
+            // soon as the session lands, and the Apple button shouldn't
+            // flash back in the meantime.
             Haptics.success()
         } catch {
+            busy = false
             errorMessage = AppleSignIn.message(for: error)
         }
     }

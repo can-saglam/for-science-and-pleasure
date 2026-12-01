@@ -52,13 +52,29 @@ struct PlusPaywall: View {
                 } else {
                     selling
                 }
-                bottomBar
-                    .padding(.top, 28)
+                afterword
+                    .padding(.top, 24)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 20)
         }
         .scrollBounceBehavior(.basedOnSize)
+        // Pinned, so the button and what it charges are on screen whatever
+        // the hero, the plans and the text size add up to.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            bottomBar
+                .padding(.horizontal, 24)
+                .padding(.top, 32)
+                .padding(.bottom, 8)
+                .background {
+                    LinearGradient(
+                        stops: [.init(color: AppBackground.sheet.opacity(0), location: 0),
+                                .init(color: AppBackground.sheet, location: 0.28)],
+                        startPoint: .top, endPoint: .bottom
+                    )
+                    .ignoresSafeArea()
+                }
+        }
         .momentClose { dismiss() }
         .foregroundStyle(AppBackground.ink)
         .background { ThemeFill(color: AppBackground.sheet) }
@@ -465,10 +481,13 @@ struct PlusPaywall: View {
 
     // MARK: - Bottom bar
 
-    private var bottomBar: some View {
-        VStack(spacing: 10) {
-            if isCovered {
-                if plus.subscribed || Self.screenshot == "covered" {
+    /// Under the plans, scrolling with them: the subscriber's note, or
+    /// Restore and the legal pages.
+    @ViewBuilder
+    private var afterword: some View {
+        if isCovered {
+            if plus.subscribed || Self.screenshot == "covered" {
+                VStack(spacing: 10) {
                     Button {
                         Haptics.tap()
                         manage = true
@@ -483,8 +502,29 @@ struct PlusPaywall: View {
                         .foregroundStyle(AppBackground.secondaryInk)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                        .padding(.bottom, 8)
                 }
+            }
+        } else {
+            HStack(spacing: 4) {
+                Button(checkout.restoring ? "Restoring\u{2026}" : "Restore") {
+                    Haptics.tap()
+                    Task { await checkout.restore() }
+                }
+                .disabled(checkout.restoring || checkout.switchingOn)
+                Button("Terms") { legal = .terms }
+                Button("Privacy") { legal = .privacy }
+            }
+            .font(.caption.weight(.semibold))
+            .buttonStyle(FooterLinkStyle())
+            .foregroundStyle(AppBackground.secondaryInk)
+        }
+    }
+
+    /// The one thing to do, pinned: Done, or the subscribe button with
+    /// what it charges right under it.
+    private var bottomBar: some View {
+        VStack(spacing: 10) {
+            if isCovered {
                 PrimaryButton("Done") {
                     Haptics.tap()
                     dismiss()
@@ -494,11 +534,24 @@ struct PlusPaywall: View {
                     Task { await checkout.buy(with: purchase) }
                 } label: {
                     ZStack {
-                        Text(checkout.cta).opacity(checkout.buying ? 0 : 1)
-                        if checkout.buying { ProgressView() }
+                        Text(checkout.cta).opacity(checkout.buying || checkout.switchingOn ? 0 : 1)
+                        if checkout.switchingOn {
+                            // Apple's sheet has gone; this is the wait for
+                            // the server to turn the list on.
+                            HStack(spacing: 10) {
+                                ProgressView().controlSize(.small).tint(AppBackground.onProminent)
+                                Text("Switching on Plus\u{2026}")
+                            }
+                        } else if checkout.buying {
+                            ProgressView()
+                        }
                     }
                 }
                 .disabled(checkout.chosen == nil || checkout.buying)
+                // Not disabled while switching on: a disabled glass button
+                // goes see-through, and this one is saying something.
+                .allowsHitTesting(!checkout.switchingOn)
+                .accessibilityLabel(checkout.switchingOn ? "Switching on Plus" : checkout.cta)
 
                 // What's charged after the trial, legible next to the button
                 // that offers the trial (App Review guideline 3.1.2).
@@ -507,20 +560,10 @@ struct PlusPaywall: View {
                     .foregroundStyle(AppBackground.ink.opacity(0.85))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-
-                HStack(spacing: 4) {
-                    Button(checkout.restoring ? "Restoring\u{2026}" : "Restore") {
-                        Haptics.tap()
-                        Task { await checkout.restore() }
-                    }
-                    .disabled(checkout.restoring)
-                    Button("Terms") { legal = .terms }
-                    Button("Privacy") { legal = .privacy }
-                }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(FooterLinkStyle())
-                .foregroundStyle(AppBackground.secondaryInk)
             }
+        }
+        .onChange(of: checkout.switchingOn) { _, on in
+            if on { AccessibilityNotification.Announcement("Switching on Plus").post() }
         }
     }
 }

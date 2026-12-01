@@ -295,11 +295,19 @@ struct PlusPage: View {
                     Task { await buyer.buy(with: purchase) }
                 } label: {
                     ZStack {
-                        Text(buyer.cta).opacity(buyer.buying ? 0 : 1)
-                        if buyer.buying { ProgressView() }
+                        Text(buyer.cta).opacity(buyer.buying || buyer.switchingOn ? 0 : 1)
+                        if buyer.switchingOn {
+                            HStack(spacing: 10) {
+                                ProgressView().controlSize(.small).tint(AppBackground.onProminent)
+                                Text("Switching on Plus\u{2026}")
+                            }
+                        } else if buyer.buying {
+                            ProgressView()
+                        }
                     }
                 }
                 .disabled(buyer.chosen == nil || buyer.buying)
+                .allowsHitTesting(!buyer.switchingOn)
 
                 Text(buyer.terms)
                     .font(.footnote)

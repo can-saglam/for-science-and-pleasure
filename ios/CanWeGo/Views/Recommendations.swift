@@ -3,8 +3,8 @@ import SwiftUI
 /// The home city's few under the add page's question (and the first-save
 /// page's): things on soon and places, from the same pool as the empty
 /// library tabs, in one row that scrolls sideways. On the add page a tap
-/// looks it up straight away; on the first-save page (`ticked` set) a tap
-/// ticks it (an outline and a check) to save with the rest. Nothing at all
+/// looks it up straight away; on the first-save page (`ticked` set) each
+/// chip has a tick box, and a tap ticks it to save with the rest. Nothing at all
 /// without a city, or with an empty pool that isn't loading.
 struct Recommendations: View {
     let city: String?
@@ -43,12 +43,11 @@ struct Recommendations: View {
                 PickStrip {
                     if finding { FindingChip(city: city) }
                     ForEach(picks) { pick in
-                        PickChip(
-                            pick: pick,
-                            on: ticked?.contains(pick.id) == true,
-                            wide: trending,
-                            hint: ticked == nil ? "Looks it up and makes the card" : "Saves it with your first saves"
-                        ) { onPick(pick) }
+                        if let ticked {
+                            tickable(pick, on: ticked.contains(pick.id))
+                        } else {
+                            PickChip(pick: pick, wide: trending, hint: "Looks it up and makes the card") { onPick(pick) }
+                        }
                     }
                 }
             }
@@ -65,6 +64,55 @@ struct Recommendations: View {
         }
     }
 
+    /// The first-save page's chip: the same card with a tick box in its
+    /// corner, empty until it's chosen, so it reads as a choice to make
+    /// rather than a thing that opens (as the same chip does on Add).
+    /// The chip draws no tick of its own here; this one is the only one.
+    private func tickable(_ pick: ParseClient.Suggestion, on: Bool) -> some View {
+        PickChip(pick: pick, wide: trending, hint: on ? "Ticked. Tap to leave it out" : "Ticks it to save with your first saves") {
+            onPick(pick)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(AppBackground.ink, lineWidth: 2)
+                .opacity(on ? 1 : 0)
+                .allowsHitTesting(false)
+        }
+        .overlay(alignment: .topLeading) {
+            TickBox(on: on)
+                .padding(6)
+                .allowsHitTesting(false)
+        }
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: on)
+    }
+}
+
+/// A round tick box: the theme's ink ring on a soft disc of its base, so
+/// it holds up over a photo and on a pale chip alike; filled with a
+/// check once chosen.
+private struct TickBox: View {
+    let on: Bool
+    @ScaledMetric(relativeTo: .subheadline) private var size: CGFloat = 22
+
+    var body: some View {
+        ZStack {
+            if on {
+                Image(systemName: "checkmark.circle.fill")
+                    .resizable()
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(AppBackground.base, AppBackground.ink)
+                    .transition(.scale.combined(with: .opacity))
+            } else {
+                Circle()
+                    .fill(AppBackground.base.opacity(0.55))
+                    .overlay(Circle().strokeBorder(AppBackground.ink.opacity(0.75), lineWidth: 1.5))
+                    .transition(.opacity)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
 }
 
 extension Item {

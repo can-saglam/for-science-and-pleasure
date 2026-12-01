@@ -181,7 +181,8 @@ struct SettingsView: View {
                    let page = Page(rawValue: raw) {
                     path = [page]
                 }
-                pending = SupabaseSync.pendingCount(context: context)            }
+                pending = SupabaseSync.pendingCount(context: context)
+            }
             .onChange(of: syncStatus.syncing) { _, now in
                 if !now { pending = SupabaseSync.pendingCount(context: context) }
             }
@@ -447,13 +448,12 @@ struct SettingsView: View {
     private var lookPage: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // The new theme opens from the tile, and the home-screen
-                // icon follows once it has. iOS confirms every icon change
-                // with its own alert; there is no public way around that,
-                // so it lands here, on the pick, where it's expected.
+                // The new theme opens from the tile. The home-screen icon
+                // waits until they leave this page: iOS confirms every icon
+                // change with its own alert, so trying a few themes would
+                // mean an alert per tap. Leaving changes it once.
                 ThemeGrid { option, centre in
                     themes.select(option, revealingFrom: centre)
-                    themes.syncAppIconWhenSettled()
                 }
                 Text("The app icon changes with it.")
                     .font(.footnote)
@@ -464,6 +464,9 @@ struct SettingsView: View {
             .padding(.bottom, 24)
         }
         .settingsPage("The look")
+        // After the last pick's reveal has settled, or the alert lays out
+        // against a window still mid-transition.
+        .onDisappear { themes.syncAppIconWhenSettled() }
     }
 
     #if !APP_EXTENSION
@@ -793,6 +796,9 @@ struct SettingsView: View {
             }
             .sensoryFeedback(.selection, trigger: calendarID)
         } else {
+            // Not dressed as the picker: a tap here asks iOS first, so the
+            // row says that rather than promising a menu (or, with no
+            // chevron, a page).
             Button {
                 Haptics.tap()
                 Task {
@@ -801,25 +807,16 @@ struct SettingsView: View {
                     calendarRefused = calendarAccess != .fullAccess
                 }
             } label: {
-                // Dressed as the picker it turns into once allowed.
-                LabeledContent {
-                    HStack(spacing: 5) {
-                        Text("Default")
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.footnote.weight(.medium))
-                    }
-                    .foregroundStyle(AppBackground.secondaryInk)
-                } label: {
-                    HStack(spacing: 8) {
-                        SettingsIcon(name: "calendar")
-                        SettingsRow(title: "Add plans to")
-                    }
+                HStack(spacing: 8) {
+                    SettingsIcon(name: "calendar")
+                    SettingsRow(title: "Choose a calendar")
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
+                .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Choose a calendar. Your iPhone will ask to let Can We Go? see your calendars.")
-            .frame(minHeight: 34)
-            .listRowInsets(.vertical, 9)
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Your iPhone will ask to let Can We Go? see your calendars. Until then, plans go to your default calendar.")
         }
     }
 
@@ -838,11 +835,13 @@ struct SettingsView: View {
     }
     #endif
 
-    /// Flip the home-screen icon to the chosen theme. Also runs when the
-    /// sheet closes, as a catch-up if the immediate call was skipped (the
-    /// system refuses icon changes while the app isn't active).
+    /// Flip the home-screen icon to the chosen theme when the sheet
+    /// closes, as a catch-up if leaving The look didn't (the system
+    /// refuses icon changes while the app isn't active). Closing straight
+    /// from The look schedules both; the later one replaces the earlier,
+    /// so there's still only one alert.
     private func syncAppIcon() {
-        themes.syncAppIcon()
+        themes.syncAppIconWhenSettled()
     }
 
     private var deleteAccountCopy: String {
@@ -986,7 +985,8 @@ private struct SettingsPageChrome: ViewModifier {
     }
 }
 
-private extension EnvironmentValues {
-    /// Closes the Settings sheet from any page pushed inside it.
+extension EnvironmentValues {
+    /// Closes the Settings sheet from any page pushed inside it, or from
+    /// a sheet over it (a join lands on the new list, not back here).
     @Entry var closeSettings: DismissAction?
 }
