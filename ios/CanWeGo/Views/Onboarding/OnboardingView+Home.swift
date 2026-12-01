@@ -17,12 +17,18 @@ extension OnboardingView {
 
     var homePage: some View {
         VStack(alignment: .leading, spacing: 18) {
-            switch homeVariant {
-            case .finding: headline("Finding\nyour city…")
-            case .confirm: headline("Looks like\n\(picked?.locality ?? ""), right?")
-            case .manual: headline("Where do you\ngo out?")
+            Group {
+                switch homeVariant {
+                case .finding: headline("Finding\nyour city…")
+                case .confirm: headline("Looks like\n\(picked?.locality ?? ""), right?")
+                case .manual: headline("Where do you\ngo out?")
+                }
+                lede("Your picks come from this city, and the map opens on it.")
             }
-            lede("Your picks come from this city, and the map opens on it.")
+            // Scrolled up behind the status bar while typing: faded, as
+            // Weather's title goes when its search opens.
+            .opacity(citySearching ? 0 : 1)
+            .animation(ease, value: citySearching)
 
             switch homeVariant {
             case .finding:
@@ -36,100 +42,62 @@ extension OnboardingView {
                 }
 
             case .manual:
-                // One field, like Maps' search: type a city, or, while
-                // it's empty, tap the arrow to use where you are.
-                slab {
-                    HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(AppBackground.tertiaryInk)
-                            .accessibilityHidden(true)
-                        TextField("", text: $cityDraft, prompt: AppBackground.fieldPrompt("Your city"))
-                            .font(.title3)
-                            .foregroundStyle(AppBackground.ink)
-                            .textInputAutocapitalization(.words)
-                            .autocorrectionDisabled()
-                            .submitLabel(.search)
-                            .focused($focus, equals: .city)
-                            .onSubmit { Task { await lookupCity() } }
-                        Group {
-                            if locating {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .frame(width: 40, height: 40)
-                            } else if cityTyped {
-                                CitySearchButton(enabled: true) {
-                                    Task { await lookupCity() }
-                                }
-                            } else if !LocationStore.shared.denied {
-                                locationButton
-                            }
-                        }
-                        .transition(.scale(scale: 0.8).combined(with: .opacity))
+                // One field, like Maps' search: suggestions drop out of it
+                // as you type; while it's empty, the arrow uses where you are.
+                CitySearchField(
+                    text: $cityDraft,
+                    chosen: $picked,
+                    prompt: "Your city",
+                    focus: $focus,
+                    focusValue: .city,
+                    locating: locating,
+                    onLocate: LocationStore.shared.denied ? nil : { Task { await useLocation() } },
+                    onPick: { choice in
+                        if choice.ward != nil { wholeCities.insert(choice.home) }
+                        pick(choice.home)
                     }
-                    .animation(reduceMotion ? nil : Motion.quick, value: cityTyped)
-                    .animation(reduceMotion ? nil : Motion.quick, value: locating)
-                    .padding(.leading, 16)
-                    .padding(.trailing, 8)
-                    .frame(minHeight: 56)
+                )
+                // Where the page scrolls to while typing: see `liftCityField`.
+                .background(alignment: .top) {
+                    // Sits just above the field, so scrolling it to the
+                    // top leaves the field that far down.
+                    Color.clear
+                        .frame(height: cityLiftGap)
+                        .id(Self.cityFieldID)
+                        .padding(.top, -cityLiftGap)
                 }
-
-                if !matches.isEmpty {
-                    slab {
-                        VStack(spacing: 0) {
-                            ForEach(matches, id: \.self) { m in
-                                Button {
-                                    Haptics.tap()
-                                    pick(m)
-                                } label: {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(m.locality).font(.body.weight(.medium))
-                                            Text(m.country).font(.caption).foregroundStyle(AppBackground.secondaryInk)
-                                        }
-                                        Spacer()
-                                        if picked == m {
-                                            Image(systemName: "checkmark").font(.body.weight(.semibold))
-                                        }
-                                    }
-                                    .contentShape(Rectangle())
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 12)
-                                }
-                                .buttonStyle(.plain)
-                                if m != matches.last {
-                                    Divider().padding(.leading, 16)
-                                }
-                            }
-                        }
-                    }
-                }
-
             }
 
             noteLine
         }
         .animation(ease, value: homeVariant)
-        .animation(ease, value: matches)
     }
 
-    var cityTyped: Bool { !cityDraft.trimmingCharacters(in: .whitespaces).isEmpty }
+    static let cityFieldID = "cityField"
 
-    /// The arrow inside the city field: finds the city from where you are.
-    var locationButton: some View {
-        Button {
-            Haptics.tap()
-            Task { await useLocation() }
-        } label: {
-            Image(systemName: "location.fill")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(AppBackground.ink)
-                .frame(width: 40, height: 40)
-                .contentShape(.circle)
+    /// Typing a city, the field rises towards the top, as Weather's
+    /// search does, so the suggestions under it clear the keyboard on
+    /// every phone. Only while focused; the page settles back after.
+    var citySearching: Bool { page == .home && focus == .city }
+
+    /// Clear of the preview's close button; a real run has none here.
+    var cityLiftGap: CGFloat { preview && !inColumn ? 72 : 16 }
+
+    func liftCityField(_ proxy: ScrollViewProxy) {
+        Task {
+            // A frame for the extra room to land before scrolling into it.
+            await Task.yield()
+            withAnimation(Motion.glide.reduced(reduceMotion)) {
+                proxy.scrollTo(Self.cityFieldID, anchor: .top)
+            }
+            // The keyboard's own scroll-into-view can land after ours and
+            // undo it, so once it's up, settle there again.
+            try? await Task.sleep(for: .milliseconds(450))
+            guard citySearching else { return }
+            withAnimation(Motion.quick.reduced(reduceMotion)) {
+                proxy.scrollTo(Self.cityFieldID, anchor: .top)
+            }
         }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .accessibilityLabel("Use my location")
     }
 
     func pick(_ home: HomeStore.Home) {
@@ -246,31 +214,6 @@ extension OnboardingView {
             present(try await request.mapItems)
         } catch {
             note = "Couldn\u{2019}t read that location. Type your city instead."
-        }
-    }
-
-    func lookupCity() async {
-        let query = cityDraft.trimmingCharacters(in: .whitespaces)
-        guard !query.isEmpty else { return }
-        locating = true
-        defer { locating = false }
-        note = nil
-        matches = []
-        picked = nil
-        do {
-            guard let request = MKGeocodingRequest(addressString: query) else {
-                note = "Couldn\u{2019}t look that up."
-                return
-            }
-            request.preferredLocale = HomeStore.namesLocale
-            present(try await request.mapItems)
-            if matches.isEmpty {
-                note = "No city matched “\(query)”. Try the city name on its own."
-            } else if matches.count == 1, let only = matches.first {
-                pick(only)
-            }
-        } catch {
-            note = "Couldn\u{2019}t look that up. Check the connection and try again."
         }
     }
 

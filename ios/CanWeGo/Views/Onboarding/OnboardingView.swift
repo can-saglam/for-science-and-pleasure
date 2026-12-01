@@ -225,6 +225,7 @@ struct OnboardingView: View {
             if page == .home { cityMap }
 
             GeometryReader { geo in
+                ScrollViewReader { proxy in
                 ScrollView {
                     // The front door is centred; every question starts at
                     // the same height, so headlines don't hop as pages turn —
@@ -238,11 +239,17 @@ struct OnboardingView: View {
                         .padding(.top, topInset(in: geo.size.height))
                         .padding(.top, sideBySide ? 36 : 0)
                         .padding(.bottom, sideBySide ? 12 : 0)
+                        // Room to lift the city field up under the keyboard.
+                        .padding(.bottom, citySearching ? geo.size.height : 0)
                         .frame(
                             maxWidth: .infinity,
                             minHeight: geo.size.height,
                             alignment: centred ? .center : .top
                         )
+                }
+                .onChange(of: citySearching) { _, searching in
+                    guard searching else { return }
+                    liftCityField(proxy)
                 }
                 .scrollDismissesKeyboard(.interactively)
                 .scrollIndicators(.hidden)
@@ -253,6 +260,7 @@ struct OnboardingView: View {
                 .scrollDisabled(page.isBeat && !typeSize.isAccessibilitySize)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pageHeight = $0 }
+                }
             }
             // Open, iPhone Duo is short for its width: the tiles and a code
             // only fit with less air over the bar.
@@ -284,7 +292,9 @@ struct OnboardingView: View {
         .safeAreaInset(edge: .bottom) {
             // Signed in, the welcome page has nothing behind it to go back
             // to. Without a session it always has the Apple button.
-            if page != .welcome || index > 0 || appleForward { bottomBar }
+            // While the city's being typed, Return picks and the list
+            // needs the room; the bar is back once a city settles.
+            if page != .welcome || index > 0 || appleForward, !citySearching { bottomBar }
         }
         .foregroundStyle(AppBackground.ink)
         .tint(AppBackground.accent)

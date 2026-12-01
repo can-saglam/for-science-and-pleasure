@@ -1,42 +1,25 @@
 import MapKit
 import SwiftUI
 
-/// The city field's lookup button, lit like the composer's send once
-/// there's a name to look up: a bare glyph didn't read as the next step.
-/// The primary button's white glass at a field's size, like the list's
-/// Retry; disabled, it drops to the same wash as every primary.
-struct CitySearchButton: View {
-    let enabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button {
-            Haptics.tap()
-            action()
-        } label: {
-            Text("Search")
-                .font(.subheadline.weight(.semibold))
-                .padding(.horizontal, 4)
-        }
-        .prominentGlass()
-        .disabled(!enabled)
-        // Taller than the text beside it; the field keeps its height.
-        .padding(.vertical, -5)
-        .animation(Motion.quick, value: enabled)
-    }
-}
-
 /// Set or change the group's home city from Settings. Same lookup as
 /// onboarding, so skipping the city there isn't a dead end.
 struct HomeCitySheet: View {
+    private enum Field { case city }
+
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var home = HomeStore.shared
     @State private var query = ""
-    @State private var matches: [HomeStore.Home] = []
-    @State private var looking = false
+    @State private var chosen: HomeStore.Home?
     @State private var saving = false
     @State private var note: String?
-    @FocusState private var focused: Bool
+    @FocusState private var focus: Field?
+
+    /// Picking the city that's already home has nothing to save.
+    private var isCurrent: Bool {
+        guard let chosen, home.isSet else { return false }
+        return chosen.locality == home.home.locality && chosen.country == home.home.country
+    }
 
     var body: some View {
         NavigationStack {
@@ -57,64 +40,42 @@ struct HomeCitySheet: View {
                         .accessibilityLabel("Home is \(home.home.locality), \(home.home.country)")
                     }
 
-                    HStack(spacing: 10) {
-                        TextField("", text: $query, prompt: AppBackground.fieldPrompt("City"))
-                            .font(.title3)
-                            .foregroundStyle(AppBackground.ink)
-                            .textInputAutocapitalization(.words)
-                            .autocorrectionDisabled()
-                            .submitLabel(.search)
-                            .focused($focused)
-                            .onSubmit { Task { await lookup() } }
-                        if looking || saving {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            CitySearchButton(enabled: !query.trimmingCharacters(in: .whitespaces).isEmpty) {
-                                Task { await lookup() }
-                            }
-                        }
+                    CitySearchField(
+                        text: $query,
+                        chosen: $chosen,
+                        prompt: "City",
+                        focus: $focus,
+                        focusValue: .city,
+                        onPick: { _ in note = nil }
+                    )
+
+                    if let note {
+                        Text(note)
+                            .font(.footnote)
+                            .foregroundStyle(AppBackground.warning)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 15)
-                    .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
 
-                    Text(note ?? " ")
-                        .font(.footnote)
-                        .foregroundStyle(note == nil ? Color.clear : AppBackground.warning)
-                        .frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
-                        .accessibilityHidden(note == nil)
-
-                    if !matches.isEmpty {
-                        VStack(spacing: 0) {
-                            ForEach(matches, id: \.self) { home in
-                                Button {
-                                    Haptics.tap()
-                                    Task { await save(home) }
-                                } label: {
-                                    HStack {
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(home.locality).font(.body.weight(.medium))
-                                            Text(home.country)
-                                                .font(.caption)
-                                                .foregroundStyle(AppBackground.ink.opacity(0.62))
-                                        }
-                                        Spacer()
-                                    }
-                                    .contentShape(Rectangle())
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 12)
-                                }
-                                .buttonStyle(.plain)
-                                .disabled(saving)
-                                if home != matches.last {
-                                    Divider().padding(.leading, 16)
-                                }
+                    // Nothing is saved until this is tapped, as onboarding's
+                    // forward button: the field shows the choice first.
+                    if chosen != nil {
+                        PrimaryButton {
+                            Task { await save() }
+                        } label: {
+                            if saving {
+                                ProgressView()
+                            } else {
+                                Text(isCurrent ? "Already home" : "Set as home")
                             }
                         }
-                        .glassEffect(.regular, in: .rect(cornerRadius: Radius.card, style: .continuous))
+                        .disabled(saving || isCurrent)
+                        .padding(.top, 4)
+                        .transition(.opacity)
                     }
                 }
                 .padding(20)
+                .animation(Motion.quick.reduced(reduceMotion), value: chosen)
             }
             .scrollDismissesKeyboard(.interactively)
             .appBackground(AppBackground.sheet)
@@ -126,49 +87,15 @@ struct HomeCitySheet: View {
         .appColorScheme()
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .onAppear { focused = true }
+        .onAppear { focus = .city }
     }
 
-    private func lookup() async {
-        let trimmed = query.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty, !looking else { return }
-        looking = true
-        defer { looking = false }
-        note = nil
-        matches = []
-        do {
-            guard let request = MKGeocodingRequest(addressString: trimmed) else {
-                note = "Couldn\u{2019}t look that up."
-                return
-            }
-            request.preferredLocale = HomeStore.namesLocale
-            present(try await request.mapItems)
-            if matches.isEmpty {
-                note = "No city matched “\(trimmed)”. Try the city name on its own."
-            }
-        } catch {
-            note = "Couldn\u{2019}t look that up. Check the connection and try again."
-        }
-    }
-
-    private func present(_ items: [MKMapItem]) {
-        var seen = Set<String>()
-        var homes: [HomeStore.Home] = []
-        for item in items {
-            guard let found = HomeStore.from(item) else { continue }
-            // A ward (Nakano) is listed as its city (Tokyo).
-            let home = HomeStore.widerCity(for: found) ?? found
-            let key = "\(home.locality)|\(home.country)"
-            if seen.insert(key).inserted { homes.append(home) }
-        }
-        matches = Array(homes.prefix(5))
-    }
-
-    private func save(_ home: HomeStore.Home) async {
-        guard !saving else { return }
+    private func save() async {
+        guard let chosen, !saving else { return }
         saving = true
         defer { saving = false }
-        if let error = await HomeStore.shared.save(home) {
+        note = nil
+        if let error = await HomeStore.shared.save(chosen) {
             note = error
             return
         }
