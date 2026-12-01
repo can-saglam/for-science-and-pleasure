@@ -201,11 +201,13 @@ struct PlanSheet: View {
     private let showings: [Showing]
     private let pages: [DayPage]
 
-    /// A first day this close is picked for them; further off, they choose.
+    /// The first calendar page runs at least this many days.
     private static let soonDays = 14
     private static let defaultTime = "14:00"
 
     /// `showing`: the one they tapped in the details, picked from the start.
+    /// Otherwise nothing is picked until they pick it, unless there's
+    /// already a plan: no day should look chosen that they didn't choose.
     init(item: Item, showing chosen: Showing? = nil, onFinish: (() -> Void)? = nil) {
         self.item = item
         self.onFinish = onFinish
@@ -213,8 +215,7 @@ struct PlanSheet: View {
         let planned = item.upcomingPlan
         let list = Self.showings(of: item)
         showings = list
-        // Without a plan, the first showing still ahead is put forward.
-        let showing = chosen ?? (planned == nil ? list.first : nil)
+        let showing = chosen
         let plannedShowings = list.filter { $0.date == planned }
         let plannedIsShowing = plannedShowings.contains { $0.time == item.planTime }
         let listing = !list.isEmpty && list.count <= ShowingsLine.chipLimit
@@ -222,8 +223,7 @@ struct PlanSheet: View {
         _listing = State(initialValue: listing)
         _ownTime = State(initialValue: chosen == nil && !plannedShowings.isEmpty && !plannedIsShowing)
         let first = max(today, showing?.date ?? item.plannableDays?.lowerBound ?? today)
-        let soon = DayString.addingDays(Self.soonDays - 1, to: today) ?? today
-        let day = showing?.date ?? planned ?? (first <= soon ? first : nil)
+        let day = showing?.date ?? planned
         _day = State(initialValue: day)
         let pages = Self.pages(from: today, through: item.plannableDays?.upperBound ?? today)
         self.pages = pages
@@ -386,7 +386,12 @@ struct PlanSheet: View {
                         showingsList
                     } else {
                         // The answer first, then the ways to change it.
-                        dayLine(day)
+                        // Nothing until there's an answer: the title
+                        // already asks.
+                        if day != nil {
+                            dayLine(day)
+                                .transition(.opacity)
+                        }
 
                         calendar
                             .padding(8)
@@ -426,6 +431,8 @@ struct PlanSheet: View {
                         finish((day, timed ? clock : nil))
                     }
                     .disabled(!canSave)
+                    // Dimmed says it; VoiceOver gets the reason.
+                    .accessibilityHint(day == nil ? "Pick a day first" : "")
                 }
             }
             .background { ThemeFill(color: AppBackground.sheet) }
@@ -820,8 +827,8 @@ struct PlanSheet: View {
         .accessibilityHidden(past)
     }
 
-    /// "Tuesday 6 October at 15:00" over "Open 10:00–18:00"; a prompt
-    /// until a day is picked, so the picker below doesn't move when one is.
+    /// "Tuesday 6 October at 15:00" over "Open 10:00–18:00", once a day is
+    /// picked.
     private func dayLine(_ d: String?) -> some View {
         let name = d.map { d in
             let date = DayString.text(d, .dateTime.weekday(.wide).day().month(.wide)) ?? d

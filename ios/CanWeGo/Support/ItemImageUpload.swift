@@ -14,6 +14,9 @@ enum ItemImageUpload {
 
     /// JPEG in, public https URL out. The bytes are also written into
     /// `ImageStore` so the form and the card show the new picture at once.
+    /// `previous` is deleted once the new one is up: right for a draft,
+    /// wrong for a saved card mid-edit, whose old picture must survive a
+    /// Cancel (that goes through `PhotoEdits` and passes nil).
     @MainActor
     static func publish(_ jpeg: Data, replacing previous: String?) async throws -> String {
         guard let groupId = GroupStore.shared.card?.groupId
@@ -75,6 +78,53 @@ enum ItemImageUpload {
         _ = try? await URLSession.shared.data(for: request)
         if let fileURL = URL(string: urlString) {
             ImageStore.evict(fileURL)
+        }
+    }
+}
+
+/// The photos uploaded while a saved card is edited. Nothing in Storage is
+/// deleted until the edit ends: Done lets the old picture go, along with
+/// any upload that was replaced again; Cancel deletes the uploads and
+/// leaves the old picture where it was.
+@MainActor
+final class PhotoEdits {
+    private var uploaded: [String] = []
+    /// Set once the edit has ended: an upload still on its way is then
+    /// an orphan as soon as it lands.
+    private var ended = false
+
+    /// A new upload. Returns false when the edit has already ended, and
+    /// the file has been deleted again.
+    func add(_ url: String) -> Bool {
+        guard !ended else {
+            Task { await ItemImageUpload.remove(url) }
+            return false
+        }
+        uploaded.append(url)
+        return true
+    }
+
+    /// Done: the old picture and every upload but the one kept are deleted.
+    func commit(from old: String?, to new: String?) {
+        ended = true
+        var gone = uploaded.filter { $0 != new }
+        if let old, old != new { gone.append(old) }
+        uploaded = []
+        for url in gone {
+            Task { await ItemImageUpload.remove(url) }
+            // A page's own picture isn't ours to delete, but the copy on
+            // the phone is stale either way.
+            if let local = URL(string: url) { ImageStore.evict(local) }
+        }
+    }
+
+    /// Cancel: only what this edit uploaded is deleted.
+    func discard() {
+        ended = true
+        let gone = uploaded
+        uploaded = []
+        for url in gone {
+            Task { await ItemImageUpload.remove(url) }
         }
     }
 }

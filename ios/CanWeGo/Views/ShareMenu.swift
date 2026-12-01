@@ -15,17 +15,32 @@ struct ShareMenuItems: View {
                 Haptics.tap()
                 send()
             } label: {
-                Label("Share with a friend", systemImage: "paperplane")
+                Label("Share with a friend", systemImage: "square.and.arrow.up")
             }
         }
         if let url = item.shareURL {
             let page = item.sharesPage
             Button {
-                Haptics.success()
                 UIPasteboard.general.url = url
+                Copied.confirm(page ? "Link copied" : "Map link copied")
             } label: {
                 Label(page ? "Copy link" : "Copy map link", systemImage: "doc.on.doc")
             }
+        }
+    }
+}
+
+/// A copy, acknowledged: the menu it came from has already closed, so it's
+/// felt and, with VoiceOver, spoken.
+enum Copied {
+    @MainActor
+    static func confirm(_ spoken: String) {
+        Haptics.success()
+        // After the menu has gone: VoiceOver drops an announcement made
+        // while focus is still moving back to the screen.
+        Task {
+            try? await Task.sleep(for: .seconds(0.6))
+            AccessibilityNotification.Announcement(spoken).post()
         }
     }
 }
@@ -37,12 +52,38 @@ struct ShareItems: Identifiable {
 
     /// The save as a link that opens it, here or on the web. Without a
     /// connection to make one, the page's own link (or a map) goes instead.
+    /// Picks up a link already on its way (`SaveLink.prefetch`).
     @MainActor
     static func sending(_ item: Item) async -> ShareItems {
-        guard let link = (try? await SaveLink.url(for: item)) ?? item.shareURL else {
+        var made = SaveLink.ready(for: item)
+        if made == nil { made = try? await SaveLink.prefetch(item).value }
+        guard let link = made ?? item.shareURL else {
             return ShareItems(items: [item.shareMessage])
         }
         return ShareItems(items: [AlongsideLink(text: item.shareMessage), link])
+    }
+}
+
+/// The share sheet for a save, opened at once: while the link is still
+/// being made it spins, and the system sheet takes over when it's ready.
+/// For shares started from a menu, which has closed before the link exists.
+struct ShareSaveSheet: View {
+    let item: Item
+    @State private var outgoing: ShareItems?
+
+    var body: some View {
+        Group {
+            if let outgoing {
+                ActivitySheet(items: outgoing.items)
+            } else {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel("Making a link")
+            }
+        }
+        .task {
+            if outgoing == nil { outgoing = await ShareItems.sending(item) }
+        }
     }
 }
 

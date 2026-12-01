@@ -72,6 +72,43 @@ enum SaveLink {
         return made.url
     }
 
+    /// Links made or on their way, by save, with the edit they were made
+    /// from: a later edit makes the link again, so the card behind it is
+    /// current.
+    @MainActor private static var made: [UUID: (stamp: Date, link: Task<URL, Error>)] = [:]
+
+    /// The save's link if it's already made, for a share that opens at once.
+    @MainActor
+    static func ready(for item: Item) -> URL? {
+        guard let entry = made[item.id], entry.stamp == item.updatedAt else { return nil }
+        return readyLinks[item.id]
+    }
+
+    @MainActor private static var readyLinks: [UUID: URL] = [:]
+
+    /// Starts making the link ahead of a share (the details opening), so
+    /// Share rarely has to wait. A failed one is forgotten and tried again.
+    @MainActor
+    @discardableResult
+    static func prefetch(_ item: Item) -> Task<URL, Error> {
+        let id = item.id
+        let stamp = item.updatedAt
+        if let entry = made[id], entry.stamp == stamp { return entry.link }
+        readyLinks[id] = nil
+        let link = Task { @MainActor in
+            do {
+                let url = try await url(for: item)
+                if made[id]?.stamp == stamp { readyLinks[id] = url }
+                return url
+            } catch {
+                if made[id]?.stamp == stamp { made[id] = nil }
+                throw error
+            }
+        }
+        made[id] = (stamp, link)
+        return link
+    }
+
     /// The card behind a link, or nil once it's gone.
     static func card(token: String) async throws -> ParseClient.Card? {
         guard let secrets = ParseClient.Secrets.shared else { throw ParseClient.ParseError.notConfigured }

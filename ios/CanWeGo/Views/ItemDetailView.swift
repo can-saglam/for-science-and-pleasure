@@ -25,6 +25,8 @@ struct ItemDetailView: View {
     @State private var scratch: Item?
     @State private var askDelete: String?
     @State private var askDiscard = false
+    /// Photos uploaded during this edit, settled on Done or Cancel.
+    @State private var photoEdits = PhotoEdits()
     // CWG_DETENT is only set by automated screenshot runs.
     @State private var detent: PresentationDetent =
         ProcessInfo.processInfo.environment["CWG_DETENT"] == "large" ? .large : .medium
@@ -32,6 +34,8 @@ struct ItemDetailView: View {
     @State private var fetchNote: String?
     /// This save's link, on its way to the share sheet.
     @State private var sharing: ShareItems?
+    /// Share was tapped before the link was made: the button spins.
+    @State private var makingLink = false
     @State private var paywall: PlusReason?
     @State private var hours: OpeningHours?
     @State private var hoursLoading = false
@@ -112,6 +116,7 @@ struct ItemDetailView: View {
                         if editing, let scratch {
                             VStack(alignment: .leading, spacing: 22) {
                                 ItemForm(item: scratch)
+                                    .environment(\.photoEdits, photoEdits)
                                 refetchRow
                             }
                             .transition(.opacity)
@@ -135,6 +140,7 @@ struct ItemDetailView: View {
                         item: item,
                         done: done,
                         share: share,
+                        makingLink: makingLink,
                         went: confirmWent,
                         putBack: putBack
                     )
@@ -169,7 +175,9 @@ struct ItemDetailView: View {
             .scrollEdgeEffectHidden(onClose != nil, for: .top)
             .toolbar {
                 if editing {
-                    ToolbarItem(placement: .topBarLeading) {
+                    // As in Contacts: Cancel top-leading, Done top-trailing.
+                    // Beside the list both stay leading, with the side bar.
+                    ToolbarItem(placement: onClose == nil ? .confirmationAction : .topBarLeading) {
                         Button {
                             Haptics.tap()
                             applyEdits()
@@ -187,18 +195,13 @@ struct ItemDetailView: View {
                     }
                     .keptVisible(.high)
                 }
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItem(placement: editing && onClose == nil ? .cancellationAction : .topBarLeading) {
                     if editing {
                         // The way out that doesn't save: drop the scratch
                         // copy and return to reading untouched.
                         Button {
                             Haptics.tap()
-                            if hasEdits {
-                                askDiscard = true
-                            } else {
-                                scratch = nil
-                                withAnimation(.snappy) { editing = false }
-                            }
+                            cancelEditing()
                         } label: {
                             if onClose != nil {
                                 SheetCloseGlyph()
@@ -213,6 +216,7 @@ struct ItemDetailView: View {
                             Button {
                                 Haptics.tap()
                                 scratch = editableCopy()
+                                photoEdits = PhotoEdits()
                                 withAnimation(.snappy) { editing = true }
                             } label: {
                                 Label("Edit", systemImage: "pencil")
@@ -221,8 +225,8 @@ struct ItemDetailView: View {
                             ShareMenuItems(item: item)
                             if let address = copyableAddress {
                                 Button {
-                                    Haptics.success()
                                     UIPasteboard.general.string = address
+                                    Copied.confirm("Address copied")
                                 } label: {
                                     Label("Copy address", systemImage: "mappin.and.ellipse")
                                 }
@@ -252,8 +256,10 @@ struct ItemDetailView: View {
                 // save replaces this one, as in Mail.
                 // The detail keeps the system toolbar: its More menu and
                 // the edit mode's Cancel and Done live there, and in the
-                // side pane they line up with the side bar.
-                if onClose == nil {
+                // side pane they line up with the side bar. While editing,
+                // Cancel is the only way out, so nothing closes past the
+                // Discard question.
+                if onClose == nil && !editing {
                     SheetCloseToolbarItem { close() }
                 }
             }
@@ -277,10 +283,7 @@ struct ItemDetailView: View {
         // away, and a swipe can't do it silently.
         .interactiveDismissDisabled(editing && hasEdits)
         .confirmationDialog("Discard changes?", isPresented: $askDiscard, titleVisibility: .visible) {
-            Button("Discard", role: .destructive) {
-                scratch = nil
-                withAnimation(.snappy) { editing = false }
-            }
+            Button("Discard", role: .destructive) { endEditingUnsaved() }
             Button("Keep editing", role: .cancel) {}
         }
         .confirmationDialog(
@@ -291,7 +294,30 @@ struct ItemDetailView: View {
             Button("Delete", role: .destructive) { deleteAndClose() }
         }
         // A mid-hold swipe still commits We Did Go — they already tapped.
-        .onDisappear { commitDoneIfNeeded() }
+        // Swiped away mid-edit (only possible with nothing changed), any
+        // photo uploaded along the way goes with it.
+        .onDisappear {
+            commitDoneIfNeeded()
+            if editing { photoEdits.discard() }
+        }
+    }
+
+    /// Cancel: straight back to reading when nothing changed, otherwise
+    /// the Discard question first.
+    private func cancelEditing() {
+        if hasEdits {
+            askDiscard = true
+        } else {
+            endEditingUnsaved()
+        }
+    }
+
+    /// Drops the scratch copy, and any photo uploaded for it: the save
+    /// keeps the picture it had, which is still in Storage.
+    private func endEditingUnsaved() {
+        photoEdits.discard()
+        scratch = nil
+        withAnimation(.snappy) { editing = false }
     }
 
     private func deleteAndClose() {
@@ -406,6 +432,8 @@ struct ItemDetailView: View {
         item.summary = scratch.summary
         item.address = scratch.address
         item.url = scratch.url
+        // Only now is the old picture let go: Cancel would have needed it.
+        photoEdits.commit(from: item.imageUrl, to: scratch.imageUrl)
         item.imageUrl = scratch.imageUrl
         item.colorHex = scratch.colorHex
         item.lat = scratch.lat
@@ -639,7 +667,13 @@ struct ItemDetailView: View {
     }
 
     private func share() {
-        Task { sharing = await ShareItems.sending(item) }
+        guard !makingLink else { return }
+        if SaveLink.ready(for: item) == nil { makingLink = true }
+        Task {
+            let outgoing = await ShareItems.sending(item)
+            makingLink = false
+            sharing = outgoing
+        }
     }
 
     private func putBack() {

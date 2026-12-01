@@ -11,6 +11,10 @@ struct ItemForm: View {
     /// What the event had before it became a place, so flipping back
     /// within the same edit brings it all back.
     @State private var eventOnly: EventFields?
+    /// The text field being typed in; Return moves on to the next one.
+    @FocusState private var focus: Field?
+
+    private enum Field: Hashable { case title, venue, area, price, notes }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
@@ -23,7 +27,7 @@ struct ItemForm: View {
             .pickerStyle(.segmented)
 
             section("The basics") {
-                field(item.isPlace ? "Name of the place" : "What\u{2019}s on", icon: "pencil.line", text: $item.title)
+                field("Name", icon: "pencil.line", text: $item.title, id: .title)
                 categoryField
             }
 
@@ -33,9 +37,9 @@ struct ItemForm: View {
 
             section("Where") {
                 if item.isEvent {
-                    field("Venue", icon: "building.2", text: optional($item.venue))
+                    field("Venue", icon: "building.2", text: optional($item.venue), id: .venue)
                 }
-                field("Area", icon: "mappin.and.ellipse", text: optional($item.area))
+                field("Area", icon: "mappin.and.ellipse", text: optional($item.area), id: .area)
             }
 
             // A hand-picked reminder needs no dates, so a place can keep one.
@@ -50,19 +54,20 @@ struct ItemForm: View {
             }
 
             section("Extras") {
-                field("Price", icon: "banknote", text: optional($item.price))
+                field("Price", icon: "banknote", text: optional($item.price), id: .price)
 
-                HStack(alignment: .top, spacing: 10) {
-                    fieldIcon("note.text")
-                        .padding(.top, 3)
+                // Notes run to several lines, so Return there is a new line.
+                LabeledField("Notes", icon: "note.text", top: true) {
                     TextField(
                         "",
                         text: optional($item.notes),
-                        prompt: AppBackground.fieldPrompt("Notes"),
+                        prompt: nil,
                         axis: .vertical
                     )
                     .foregroundStyle(AppBackground.ink)
                     .lineLimit(2...5)
+                    .focused($focus, equals: .notes)
+                    .accessibilityLabel("Notes")
                 }
                 .padding(12)
                 .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
@@ -134,14 +139,28 @@ struct ItemForm: View {
         }
     }
 
-    private func field(_ label: String, icon: String, text: Binding<String>) -> some View {
-        HStack(spacing: 10) {
-            fieldIcon(icon)
-            TextField("", text: text, prompt: AppBackground.fieldPrompt(label))
+    /// A text field with its name kept beside it once it's filled, as in
+    /// Contacts. Return moves to the next field shown.
+    /// No placeholder: the name beside it already says what goes there.
+    private func field(_ label: String, icon: String, text: Binding<String>, id: Field) -> some View {
+        let next = nextField(after: id)
+        return LabeledField(label, icon: icon) {
+            TextField("", text: text)
                 .foregroundStyle(AppBackground.ink)
+                .focused($focus, equals: id)
+                .accessibilityLabel(label)
+                .submitLabel(next == nil ? .done : .next)
+                .onSubmit { focus = next }
         }
-        .padding(12)
-        .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
+    }
+
+    /// The fields in order, skipping the venue a place doesn't have.
+    private func nextField(after field: Field) -> Field? {
+        let order: [Field] = item.isEvent
+            ? [.title, .venue, .area, .price, .notes]
+            : [.title, .area, .price, .notes]
+        guard let at = order.firstIndex(of: field), at + 1 < order.count else { return nil }
+        return order[at + 1]
     }
 
     /// Picked from this kind's list, so a typo can't start a category of
@@ -162,11 +181,12 @@ struct ItemForm: View {
         } label: {
             HStack(spacing: 10) {
                 fieldIcon("tag")
+                FieldLabel(text: "Category")
                 Group {
                     if let current, !current.isEmpty {
                         Text(Item.categoryLabel(current)).foregroundStyle(AppBackground.ink)
                     } else {
-                        AppBackground.fieldPrompt("Category")
+                        AppBackground.fieldPrompt("None")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -188,6 +208,71 @@ struct ItemForm: View {
             get: { source.wrappedValue ?? "" },
             set: { source.wrappedValue = $0.isEmpty ? nil : $0 }
         )
+    }
+}
+
+extension EnvironmentValues {
+    /// Set by the detail while a saved card is edited, so a replaced or
+    /// removed photo is only deleted from Storage once Done commits it.
+    /// Drafts have none: nothing saved points at their pictures yet.
+    @Entry var photoEdits: PhotoEdits? = nil
+}
+
+/// A form row: symbol, the field's name in a column of its own, then the
+/// field. At accessibility sizes the name sits above, so the field keeps
+/// the width to be read.
+private struct LabeledField<Content: View>: View {
+    let label: String
+    let icon: String
+    var top = false
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    init(_ label: String, icon: String, top: Bool = false, @ViewBuilder content: () -> Content) {
+        self.label = label
+        self.icon = icon
+        self.top = top
+        self.content = content()
+    }
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 10) {
+                        fieldIcon(icon)
+                        FieldLabel(text: label, fixed: false)
+                    }
+                    .accessibilityHidden(true)
+                    content
+                }
+            } else {
+                HStack(alignment: top ? .firstTextBaseline : .center, spacing: 10) {
+                    fieldIcon(icon)
+                    FieldLabel(text: label)
+                        .accessibilityHidden(true)
+                    content
+                }
+            }
+        }
+        .padding(12)
+        .background(AppBackground.fill, in: .rect(cornerRadius: Radius.field, style: .continuous))
+    }
+}
+
+/// A field's name, in a fixed column so every field's text starts on the
+/// same line. The field carries it for VoiceOver.
+private struct FieldLabel: View {
+    let text: String
+    var fixed = true
+    @ScaledMetric(relativeTo: .subheadline) private var width = 74.0
+
+    var body: some View {
+        Text(text)
+            .font(.subheadline)
+            .foregroundStyle(AppBackground.secondaryInk)
+            .lineLimit(1)
+            .frame(width: fixed ? width : nil, alignment: .leading)
     }
 }
 
@@ -228,9 +313,9 @@ private struct OptionalDateRow: View {
     var body: some View {
         HStack(spacing: 10) {
             fieldIcon(icon)
-            // Same type and ink as the text fields' prompts, so an empty
-            // date doesn't read as a disabled one.
-            AppBackground.fieldPrompt(label)
+            // Same as the text fields' labels, so an empty date doesn't
+            // read as a disabled one.
+            FieldLabel(text: label)
             Spacer()
             if let value, let date = DayString.date(value) {
                 DatePicker(
@@ -284,6 +369,7 @@ private struct ThumbnailField: View {
     @State private var choosingFromPage = false
     @State private var uploading = false
     @State private var note: String?
+    @Environment(\.photoEdits) private var photoEdits
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -429,9 +515,12 @@ private struct ThumbnailField: View {
         defer { uploading = false }
         do {
             let previous = item.imageUrl
-            item.imageUrl = try await ItemImageUpload.publish(jpeg, replacing: previous)
-            if let old = previous, old != item.imageUrl, let url = URL(string: old) {
-                ImageStore.evict(url)
+            // Editing a saved card, the old picture stays put until Done.
+            let url = try await ItemImageUpload.publish(jpeg, replacing: photoEdits == nil ? previous : nil)
+            if let photoEdits, !photoEdits.add(url) { return }
+            item.imageUrl = url
+            if photoEdits == nil, let old = previous, old != url, let gone = URL(string: old) {
+                ImageStore.evict(gone)
             }
         } catch {
             note = (error as? ItemImageError)?.errorDescription ?? SyncProblem(error).message
@@ -442,7 +531,8 @@ private struct ThumbnailField: View {
         let previous = item.imageUrl
         item.imageUrl = nil
         note = nil
-        if let previous {
+        // Editing a saved card, Done decides; a draft's can go now.
+        if let previous, photoEdits == nil {
             await ItemImageUpload.remove(previous)
         }
     }

@@ -269,7 +269,7 @@ struct ShareView: View {
                 titleVisibility: .visible
             ) {
                 Button("Discard", role: .destructive) { cancel() }
-                Button("Keep editing", role: .cancel) {}
+                Button("Keep it", role: .cancel) {}
             }
         }
 

@@ -5,13 +5,26 @@ import SwiftUI
 struct PlanFollowUp: Identifiable {
     let id = UUID()
     var items: [Item]
+
+    private static let laterKey = "cwg.planFollowUp.later"
+
+    /// Not put off today: swiping the question away means "later", and
+    /// later is another day, not the next time the list refreshes.
+    static var due: Bool {
+        guard let day = UserDefaults.standard.string(forKey: laterKey) else { return true }
+        return day != DayString.today()
+    }
+
+    static func later() {
+        UserDefaults.standard.set(DayString.today(), forKey: laterKey)
+    }
 }
 
 /// The morning after a plan: did you make it? Any answer clears the plan,
 /// and that syncs, so the group is asked once. "We went" ("I went" alone) marks an event
 /// done (a place stays on the list, it just loses the plan); "Not this
-/// time" offers another day while one is left. Swiping it away counts as
-/// not this time.
+/// time" offers another day while one is left. Swiping it away answers
+/// nothing: the plan stays, and it asks again another day.
 struct PlanFollowUpSheet: View {
     let items: [Item]
 
@@ -61,9 +74,10 @@ struct PlanFollowUpSheet: View {
             }
         }
         .onDisappear {
-            // Closed because the library is being replaced: not an answer.
+            // Swiped away with something unanswered: decide later. Closed
+            // because the library is being replaced isn't putting it off.
             guard !GroupStore.shared.libraryIsForeign else { return }
-            if let item = current, !answered.contains(item.id) { clear(item) }
+            if let item = current, !answered.contains(item.id) { PlanFollowUp.later() }
         }
     }
 
@@ -159,6 +173,8 @@ struct PlanFollowUpSheet: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
+        // Where they are among several, for VoiceOver only.
+        .accessibilityValue(items.count > 1 ? "\(index + 1) of \(items.count)" : "")
 
         return VStack(alignment: .leading, spacing: 0) {
             if let url = item.imageUrl.flatMap(URL.init(string:)) {

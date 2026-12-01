@@ -608,8 +608,8 @@ struct ItemCardRow: View {
     @State private var askDelete: String?
     @State private var paywall: PlusReason?
     @State private var planning = false
-    /// This save's link, on its way to the share sheet.
-    @State private var sharing: ShareItems?
+    /// The share sheet, which makes this save's link while it opens.
+    @State private var sharing = false
     @State private var undoBin = UndoBin.shared
     /// Bumped each time this card lands; plays its lift once.
     @State private var landings = 0
@@ -660,7 +660,7 @@ struct ItemCardRow: View {
             if let url = item.url.flatMap(URL.init(string:)) {
                 Button("Open link") { openURL(url) }
             }
-            Button("Share") { Task { sharing = await ShareItems.sending(item) } }
+            Button("Share") { sharing = true }
         }
         .accessibilityAction(named: "Delete") { requestDelete() }
         // No full swipe: a firm scroll-adjacent drag was enough to silently
@@ -733,9 +733,9 @@ struct ItemCardRow: View {
                 }
             }
             Section {
-                ShareMenuItems(item: item) {
-                    Task { sharing = await ShareItems.sending(item) }
-                }
+                // The menu has closed before the link exists: the sheet
+                // opens at once and says it's making one.
+                ShareMenuItems(item: item) { sharing = true }
             }
             Button(role: .destructive) {
                 requestDelete()
@@ -751,8 +751,8 @@ struct ItemCardRow: View {
             Button("Delete", role: .destructive) { delete() }
         }
         .sensoryFeedback(.success, trigger: celebrate)
-        .sheet(item: $sharing) { outgoing in
-            ActivitySheet(items: outgoing.items)
+        .sheet(isPresented: $sharing) {
+            ShareSaveSheet(item: item)
                 .presentationDetents([.medium, .large])
         }
         .sheet(item: $paywall) { PlusPaywall(reason: $0, incoming: item, onUnlocked: { item.putBack() }) }

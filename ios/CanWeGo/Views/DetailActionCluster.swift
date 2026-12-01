@@ -8,6 +8,8 @@ struct DetailActionCluster: View {
     /// "We did go!" was tapped and the drawer is on its way out.
     let done: Bool
     let share: () -> Void
+    /// Share was tapped and the link is still being made.
+    var makingLink = false
     let went: () -> Void
     let putBack: () -> Void
 
@@ -27,7 +29,7 @@ struct DetailActionCluster: View {
     }
 
     private var shareButton: some View {
-        FloatingCircleButton("Share with a friend", systemImage: "paperplane", action: share)
+        ShareCircleButton(making: makingLink, action: share)
     }
 
     private func actions(showingDirections: Bool) -> some View {
@@ -56,5 +58,41 @@ struct DetailActionCluster: View {
                 }
             }
         }
+    }
+}
+
+/// Share, as a glass circle like its neighbours, that spins in place while
+/// the link is made rather than sitting there looking dead.
+private struct ShareCircleButton: View {
+    let making: Bool
+    let action: () -> Void
+    @Environment(\.floatingRowMatch) private var match
+    private var side: CGFloat { match?.height ?? 54 }
+
+    var body: some View {
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
+            ZStack {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 19, weight: .semibold))
+                    // The symbol's arrow sits high; this centres its weight.
+                    .offset(y: -1)
+                    .opacity(making ? 0 : 1)
+                if making {
+                    ProgressView()
+                        .tint(AppBackground.ink)
+                }
+            }
+            .frame(width: side, height: side)
+            .contentShape(.circle)
+            .animation(.easeOut(duration: 0.2), value: making)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(AppBackground.ink)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("Share with a friend")
+        .accessibilityValue(making ? "Making a link" : "")
     }
 }

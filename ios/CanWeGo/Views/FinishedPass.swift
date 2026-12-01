@@ -37,14 +37,23 @@ struct FinishedPass: Identifiable {
         skipped.append(item.id.uuidString)
         defaults.set(skipped, forKey: skippedKey)
     }
+
+    /// A "didn't make it" taken back: it can be asked about again.
+    static func unskip(_ item: Item) {
+        let skipped = (defaults.stringArray(forKey: skippedKey) ?? []).filter { $0 != item.id.uuidString }
+        defaults.set(skipped, forKey: skippedKey)
+    }
 }
 
 struct FinishedPassSheet: View {
     let items: [Item]
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var index = 0
+    /// Each answer so far, true for "went", so the last can be taken back.
+    @State private var answers: [Bool] = []
     @State private var drag: CGSize = .zero
     /// The answered card on its way off: -1 left, 1 right.
     @State private var leaving: CGFloat = 0
@@ -72,51 +81,26 @@ struct FinishedPassSheet: View {
             if finished {
                 summary
             } else {
-                header
                 stack
-                    .padding(.top, 20)
+                    .padding(.top, 8)
                 actions
                     .controlSize(.large)
                     .padding(.top, 20)
-                // Only until the first answer; its room stays, so the
-                // sheet doesn't change height mid-pass.
-                Text("Swipe the card, or tap")
-                    .font(.footnote)
-                    .foregroundStyle(AppBackground.secondaryInk)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 12)
-                    .opacity(index == 0 ? 1 : 0)
-                    .accessibilityHidden(true)
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 32)
+        .padding(.top, finished ? 32 : 0)
         .padding(.bottom, 16)
+        // A root sheet's header while there are cards; the summary ends on
+        // its own Done.
+        .modifier(PassTitle(on: !finished) { dismiss() })
         .fixedSize(horizontal: false, vertical: true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // The summary ends on its own Done.
-        .momentClose(onClose: finished ? nil : { dismiss() })
         .background { ThemeFill(color: AppBackground.sheet) }
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
         .presentationBackground(AppBackground.sheet)
-    }
-
-    /// A moment's header: the question centred, the count under it. Kept
-    /// clear of the close button at the largest text sizes.
-    private var header: some View {
-        VStack(spacing: 4) {
-            MomentTitle("Did you go?")
-            if items.count > 1 {
-                Text("\(min(index + 1, items.count)) of \(items.count)")
-                    .font(.subheadline.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(AppBackground.secondaryInk)
-            }
-        }
-        .padding(.horizontal, 44)
-        .frame(maxWidth: .infinity)
     }
 
     // MARK: - Cards
@@ -137,6 +121,8 @@ struct FinishedPassSheet: View {
                     .gesture(swipe, isEnabled: depth == 0)
                     .zIndex(-depth)
                     .accessibilityHidden(depth > 0)
+                    // Where they are in the pass, for VoiceOver only.
+                    .accessibilityValue(items.count > 1 ? "\(i + 1) of \(items.count)" : "")
             }
         }
         .frame(maxWidth: .infinity)
@@ -335,6 +321,20 @@ struct FinishedPassSheet: View {
     private var actions: some View {
         HStack(spacing: 10) {
             Button {
+                undo()
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppBackground.ink)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .disabled(answers.isEmpty)
+            // Glass doesn't dim on its own: nothing to take back yet.
+            .opacity(answers.isEmpty ? 0.4 : 1)
+            .accessibilityLabel("Undo last answer")
+
+            Button {
                 answer(went: false)
             } label: {
                 Text("Didn\u{2019}t make it")
@@ -359,9 +359,42 @@ struct FinishedPassSheet: View {
         .disabled(leaving != 0 || index >= items.count)
     }
 
+    /// The last card back on top, its answer reversed: out of Been and
+    /// back to Missed, or askable again.
+    private func undo() {
+        guard index > 0, leaving == 0, let went = answers.popLast() else { return }
+        Haptics.tap()
+        let item = items[index - 1]
+        if went {
+            if UndoBin.shared.done?.id == item.id {
+                UndoBin.shared.undoDone(in: context)
+            } else {
+                item.putBack()
+            }
+            added.removeAll { $0.id == item.id }
+        } else {
+            FinishedPass.unskip(item)
+        }
+        AccessibilityNotification.Announcement("Undone. \(item.title) is back").post()
+        // In from the side it left by, or simply there with Reduce Motion.
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            index -= 1
+            drag = .zero
+            if !reduceMotion { leaving = went ? 1 : -1 }
+        }
+        guard !reduceMotion else { return }
+        withAnimation(Motion.settle) { leaving = 0 }
+    }
+
     private func answer(went: Bool) {
         guard index < items.count, leaving == 0 else { return }
         let item = items[index]
+        answers.append(went)
+        AccessibilityNotification.Announcement(
+            went ? "\(Voice.went): \(item.title)" : "Didn\u{2019}t make it: \(item.title)"
+        ).post()
         if went {
             Haptics.success()
             item.markDone()
@@ -497,6 +530,20 @@ struct FinishedPassSheet: View {
                 RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
                     .strokeBorder(AppBackground.sheet, lineWidth: 3)
             )
+    }
+}
+
+/// "Did you go?" as a root sheet's title, with its close button.
+private struct PassTitle: ViewModifier {
+    let on: Bool
+    let close: () -> Void
+
+    func body(content: Content) -> some View {
+        if on {
+            content.sheetTitle("Did you go?", onClose: close)
+        } else {
+            content
+        }
     }
 }
 
