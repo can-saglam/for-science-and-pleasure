@@ -386,7 +386,9 @@ struct ContentView: View {
                     }
                 }
                 if let done = undoBin.done {
-                    undoToast(Voice.didGoTo(done.title)) {
+                    undoToast(Voice.didGoTo(done.title), again: done.askAgain && items.first(where: { $0.id == done.id })?.keep == nil ? {
+                        undoBin.keepDone(in: context)
+                    } : nil) {
                         undoBin.undoDone(in: context)
                     }
                 }
@@ -485,6 +487,7 @@ struct ContentView: View {
             Text(failure.message)
         }
         .sheet(item: $followUp) { PlanFollowUpSheet(items: $0.items) }
+        .sheet(item: againItem) { AgainSheet(item: $0) }
         .sheet(item: $finishedPass) { FinishedPassSheet(items: $0.items) }
     }
 
@@ -796,11 +799,27 @@ struct ContentView: View {
     }
 
     /// One glass capsule per undoable act, stacked when both are live.
-    private func undoToast(_ message: String, undo: @escaping () -> Void) -> some View {
+    private func undoToast(
+        _ message: String, again: (() -> Void)? = nil, undo: @escaping () -> Void
+    ) -> some View {
         HStack(spacing: 14) {
             Text(message)
                 .font(.subheadline)
                 .lineLimit(2)
+            if let again {
+                Button {
+                    Haptics.success()
+                    again()
+                } label: {
+                    Label("Again", systemImage: "arrow.trianglehead.2.clockwise")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppBackground.onProminent)
+                        .padding(.horizontal, 4)
+                }
+                .prominentGlass()
+                .accessibilityLabel("Keep it in rotation")
+                .transition(.opacity)
+            }
             UndoButton(seconds: UndoBin.window, reduceMotion: reduceMotion) {
                 Haptics.tap()
                 undo()
@@ -817,6 +836,14 @@ struct ContentView: View {
     /// show them: the Events page (the landing tab) section by section,
     /// then Places. A card-tier photo and its quarter-size melt are ~1 MB,
     /// so this stays well inside the cache; the rest loads as it scrolls in.
+    /// The place the Again? sheet is asking about, while it still exists.
+    private var againItem: Binding<Item?> {
+        Binding(
+            get: { undoBin.asking.flatMap { id in items.first { $0.id == id && !$0.isTrashed } } },
+            set: { if $0 == nil { undoBin.asking = nil } }
+        )
+    }
+
     private var prewarmURLs: [URL] { Self.prewarmURLs(items) }
 
     static func prewarmURLs(_ items: [Item]) -> [URL] {

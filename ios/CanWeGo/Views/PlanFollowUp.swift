@@ -22,7 +22,8 @@ struct PlanFollowUp: Identifiable {
 
 /// The morning after a plan: did you make it? Any answer clears the plan,
 /// and that syncs, so the group is asked once. "We went" ("I went" alone) marks an event
-/// done (a place stays on the list, it just loses the plan); "Not this
+/// done; a place asks Again? first (one already in rotation just logs the
+/// visit, one that was once enough just loses the plan); "Not this
 /// time" offers another day while one is left. Swiping it away answers
 /// nothing: the plan stays, and it asks again another day.
 struct PlanFollowUpSheet: View {
@@ -33,6 +34,8 @@ struct PlanFollowUpSheet: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var index = 0
     @State private var askingAgain = false
+    /// A place you went to, asked whether it's one to keep.
+    @State private var askingRotation = false
     @State private var replanning: Item?
     /// The picker saved a new day; move on once it has closed.
     @State private var replanned = false
@@ -48,7 +51,9 @@ struct PlanFollowUpSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             if let item = current {
-                if askingAgain {
+                if askingRotation {
+                    rotation(item)
+                } else if askingAgain {
                     anotherDay(item)
                 } else {
                     question(item)
@@ -77,6 +82,13 @@ struct PlanFollowUpSheet: View {
             // Swiped away with something unanswered: decide later. Closed
             // because the library is being replaced isn't putting it off.
             guard !GroupStore.shared.libraryIsForeign else { return }
+            // They went; only Again? is left unanswered. It's been.
+            if askingRotation, let item = current, item.modelContext != nil, !item.isDone {
+                item.markDone()
+                item.clearPlan()
+                context.saveOrReport()
+                UndoBin.shared.stashDone(item)
+            }
             if let item = current, !answered.contains(item.id) { PlanFollowUp.later() }
         }
     }
@@ -152,6 +164,16 @@ struct PlanFollowUpSheet: View {
             .glassEffect(.regular.interactive(), in: .circle)
             .accessibilityLabel("Back")
             .padding(16)
+        }
+    }
+
+    /// A place they made it to, and haven't said yet whether it's ours.
+    private func rotation(_ item: Item) -> some View {
+        step(item, title: "Again?", detail: item.title) {
+            AgainChoices(
+                keep: { settlePlace(item) { $0.keepInRotation() } },
+                once: { settlePlace(item) { $0.onceWasEnough() } }
+            )
         }
     }
 
@@ -247,11 +269,26 @@ struct PlanFollowUpSheet: View {
             item.clearPlan()
             context.saveOrReport()
             UndoBin.shared.stashDone(item)
-        } else {
+        } else if item.inRotation {
+            // One of ours again: another visit on the log.
+            item.wentAgain()
+        } else if item.keep == Item.Keep.once {
             item.clearPlan()
             item.updatedAt = .now
             context.saveOrReport()
+        } else {
+            withAnimation(.snappy) { askingRotation = true }
+            return
         }
+        next()
+    }
+
+    /// Went to a place, then answered Again?: it's been, and the plan's done.
+    private func settlePlace(_ item: Item, _ answer: (Item) -> Void) {
+        item.markDone()
+        item.clearPlan()
+        answer(item)
+        UndoBin.shared.stashDone(item)
         next()
     }
 
@@ -283,6 +320,7 @@ struct PlanFollowUpSheet: View {
         }
         withAnimation(.snappy) {
             askingAgain = false
+            askingRotation = false
             index = following
         }
     }

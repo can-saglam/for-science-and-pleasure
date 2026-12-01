@@ -372,6 +372,7 @@ struct ItemDetailView: View {
         guard done, !item.isDone else { return }
         item.markDone()
         UndoBin.shared.stashDone(item)
+        if item.isPlace { UndoBin.shared.asking = item.id }
     }
 
     /// A detached twin holding just the fields the form edits.

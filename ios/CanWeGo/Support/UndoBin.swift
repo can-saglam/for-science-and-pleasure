@@ -118,7 +118,11 @@ final class UndoBin {
 
     /// The item just marked done. Unlike a delete it still exists, so the
     /// id is enough to take it back.
-    private(set) var done: (id: UUID, title: String)?
+    private(set) var done: (id: UUID, title: String, askAgain: Bool)?
+
+    /// A place just marked done from its page: the Again? sheet asks
+    /// about it once the page has gone.
+    var asking: UUID?
     private var doneExpiry: Task<Void, Never>?
 
     /// The item just saved from the capture sheet. Undo here is a delete,
@@ -184,7 +188,7 @@ final class UndoBin {
     }
 
     func stashDone(_ item: Item) {
-        done = (item.id, item.title)
+        done = (item.id, item.title, item.isPlace && item.keep == nil)
         doneExpiry?.cancel()
         doneExpiry = Task { @MainActor in
             try? await Task.sleep(for: .seconds(Self.window))
@@ -233,6 +237,14 @@ final class UndoBin {
     private static func fetch(_ id: UUID, in context: ModelContext) -> Item? {
         let fetch = FetchDescriptor<Item>(predicate: #Predicate { $0.id == id })
         return try? context.fetch(fetch).first
+    }
+
+    /// The undo bar's Again: a swipe has no room for the whole question,
+    /// so one tap keeps it. Undo still takes the whole visit back.
+    func keepDone(in context: ModelContext) {
+        guard let done, let item = Self.fetch(done.id, in: context) else { return }
+        item.keepInRotation()
+        self.done = (done.id, done.title, false)
     }
 
     func undoDone(in context: ModelContext) {
