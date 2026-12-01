@@ -46,7 +46,50 @@ extension Item {
     func putBack() {
         status = Item.Status.saved
         wentOn = nil
+        keep = nil
+        visitsJSON = nil
         if let planOn, planOn < DayString.today() { clearPlan() }
+        updatedAt = .now
+        stampAuthor()
+        modelContext?.saveOrReport()
+    }
+
+    /// Again? — yes. The visit that got it here starts the log.
+    func keepInRotation() {
+        keep = Item.Keep.rotation
+        if visits.isEmpty {
+            visits = [Visit(on: wentOn ?? defaultWentOn, by: SupabaseAuth.shared.userId)]
+        }
+        touchAndSave()
+    }
+
+    /// Again? — no.
+    func onceWasEnough() {
+        keep = Item.Keep.once
+        touchAndSave()
+    }
+
+    /// Off the shelf, back to an ordinary place you've been. Its visits stay.
+    func takeOutOfRotation() {
+        keep = nil
+        touchAndSave()
+    }
+
+    /// Another visit to a place in rotation: today goes on top of the log.
+    func wentAgain() {
+        let today = DayString.today()
+        var log = visitLog
+        if log.first?.on != today {
+            log.insert(Visit(on: today, by: SupabaseAuth.shared.userId), at: 0)
+        }
+        visits = log
+        wentOn = today
+        status = Item.Status.done
+        if let planOn, planOn <= today { clearPlan() }
+        touchAndSave()
+    }
+
+    private func touchAndSave() {
         updatedAt = .now
         stampAuthor()
         modelContext?.saveOrReport()

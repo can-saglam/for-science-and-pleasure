@@ -72,6 +72,13 @@ final class Item {
     /// The day it was marked done (`yyyy-MM-dd`, home calendar);
     /// nil before it was, and for saves done before the column (0045).
     var wentOn: String?
+    /// A place you've been to: `rotation` (ours, we'd go again) or `once`
+    /// (once was enough). Nil until asked, and always for events.
+    var keep: String?
+    /// Every time you went, newest first, as the JSON array the server
+    /// keeps (`items.visits`). Read through `visits`; nil until the place
+    /// goes into rotation. `wentOn` stays the last visit.
+    var visitsJSON: String?
     /// The event's separate performances as its page listed them, as the
     /// JSON array the server keeps (`items.showings`). Read through
     /// `showings`; written only from a parse.
@@ -95,6 +102,11 @@ final class Item {
         static let done = "done"
     }
 
+    enum Keep {
+        static let rotation = "rotation"
+        static let once = "once"
+    }
+
     init() {}
 }
 
@@ -115,6 +127,41 @@ struct Showing: Codable, Hashable, Identifiable, Sendable {
     static func decode(_ json: String?) -> [Showing] {
         guard let json else { return [] }
         return (try? JSONDecoder().decode([Showing].self, from: Data(json.utf8))) ?? []
+    }
+}
+
+/// One time you went to a place: the day (`yyyy-MM-dd`, home calendar)
+/// and who marked it.
+struct Visit: Codable, Hashable, Sendable {
+    let on: String
+    let by: UUID?
+
+    static func encode(_ visits: [Visit]?) -> String? {
+        guard let visits, !visits.isEmpty, let data = try? JSONEncoder().encode(visits) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func decode(_ json: String?) -> [Visit] {
+        guard let json else { return [] }
+        return (try? JSONDecoder().decode([Visit].self, from: Data(json.utf8))) ?? []
+    }
+}
+
+extension Item {
+    var visits: [Visit] {
+        get { Visit.decode(visitsJSON) }
+        set { visitsJSON = Visit.encode(newValue) }
+    }
+
+    /// A place that's ours: been, liked, going again.
+    var inRotation: Bool { kind == Kind.place && keep == Keep.rotation && !isTrashed }
+
+    /// Every visit, newest first; a place marked done before rotation
+    /// existed counts its one day.
+    var visitLog: [Visit] {
+        let log = visits
+        if !log.isEmpty { return log }
+        return wentOn.map { [Visit(on: $0, by: nil)] } ?? []
     }
 }
 

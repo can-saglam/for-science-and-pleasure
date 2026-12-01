@@ -24,6 +24,8 @@ struct ItemSnapshot {
     var planTime: String?
     var plannedBy: UUID?
     var wentOn: String?
+    var keep: String?
+    var visitsJSON: String?
     var price: String?
     var category: String?
     var notes: String?
@@ -50,7 +52,8 @@ extension Item {
             startsOn: startsOn, endsOn: endsOn,
             reminderOffsetDays: reminderOffsetDays, reminderAnchor: reminderAnchor,
             remindAt: remindAt, remindTime: remindTime,
-            planOn: planOn, planTime: planTime, plannedBy: plannedBy, wentOn: wentOn, price: price,
+            planOn: planOn, planTime: planTime, plannedBy: plannedBy, wentOn: wentOn,
+            keep: keep, visitsJSON: visitsJSON, price: price,
             category: category, notes: notes, status: status,
             colorHex: colorHex, lat: lat, lng: lng, placeId: placeId, showingsJSON: showingsJSON,
             addedByEmail: addedByEmail, source: source, groupId: groupId, createdBy: createdBy,
@@ -78,6 +81,8 @@ extension Item {
         planOn = s.planOn
         planTime = s.planTime
         plannedBy = s.plannedBy
+        keep = s.keep
+        visitsJSON = s.visitsJSON
         wentOn = s.wentOn
         price = s.price
         category = s.category
