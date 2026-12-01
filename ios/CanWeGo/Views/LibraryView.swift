@@ -51,8 +51,6 @@ struct LibraryView: View {
     /// keeps the other on the map too, so browsing both by geography flows.
     private var mode: ViewMode { .shared }
     @State private var searchOpen = false
-    /// Places' Arrange mode: drag handles on every row until Done.
-    @State private var editMode: EditMode = .inactive
     @State private var searchOpenedAt = Date.distantPast
     @FocusState private var searchFocused: Bool
     /// Apple Intelligence is ready, checked as search opens: questions
@@ -81,6 +79,8 @@ struct LibraryView: View {
         ShareTip()
         WidgetTip()
     }
+    /// On the full Places list, when neither of those is up.
+    private let arrangeTip = ArrangeTip()
     /// Drives the tap-active-tab scroll back to the top of the list.
     @State private var scrollPosition = ScrollPosition()
     /// The list's visible height, for centring an empty tab in it.
@@ -501,36 +501,6 @@ struct LibraryView: View {
         kind == Item.Kind.place && category == nil && area == nil && query.isEmpty && !nearMe && !openNow
     }
 
-    private var arranging: Bool { editMode == .active }
-
-    /// Anything narrowing the list, which arranging needs gone.
-    private var filtered: Bool {
-        category != nil || area != nil || !query.isEmpty || nearMe || openNow
-    }
-
-    /// With filters on, Arrange clears them first: a disabled item would
-    /// only say no, and it's the whole list that's being arranged anyway.
-    /// VoiceOver is told; on screen, the full list coming back says it.
-    private func startArranging() {
-        Haptics.tap()
-        withAnimation(.snappy) {
-            category = nil
-            area = nil
-            nearMe = false
-            openNow = false
-            searchOpen = false
-            query = ""
-            editMode = .active
-        }
-        asked = nil
-        AccessibilityNotification.Announcement("Arranging. Drag places by their handles, then tap Done.").post()
-    }
-
-    private func finishArranging() {
-        Haptics.tap()
-        withAnimation(.snappy) { editMode = .inactive }
-    }
-
     private func move(from source: IndexSet, to destination: Int) {
         Haptics.tap()
         var order = visible
@@ -541,6 +511,7 @@ struct LibraryView: View {
             item.sortOrder = Double(i)
         }
         try? context.save()
+        ArrangeTip().invalidate(reason: .actionPerformed)
     }
 
     var body: some View {
@@ -617,16 +588,7 @@ struct LibraryView: View {
             // its search item to the far trailing end and won't hide it on
             // the map — this one sits left of the group and steps aside, so
             // the gear and toggle hold the very right end on both views.
-            .toolbar {
-                if arranging {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Done") { finishArranging() }
-                            .fontWeight(.semibold)
-                    }
-                } else {
-                    browseToolbar
-                }
-            }
+            .toolbar { browseToolbar }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if searchOpen && !mode.showMap {
                     searchField
@@ -640,7 +602,6 @@ struct LibraryView: View {
                 category = nil
                 area = nil
                 openNow = false
-                editMode = .inactive
             }
             // CWG_SEARCH is only set by automated test runs.
             .task {
@@ -693,8 +654,7 @@ struct LibraryView: View {
         }
     }
 
-    /// The bar while browsing: search, the map, Places' Arrange menu, and
-    /// Settings at the far end.
+    /// The bar while browsing: search, the map, and Settings at the far end.
     @ToolbarContentBuilder
     private var browseToolbar: some ToolbarContent {
         if !mode.showMap {
@@ -736,26 +696,6 @@ struct LibraryView: View {
                 .accessibilityLabel(mode.showMap ? "Show list" : "Show map")
             }
             .keptVisible(.high)
-        }
-        // Places only: Arrange, tucked in a menu. A fourth control only
-        // fits beside the wordmark from a 6.3-inch phone up; narrower, the
-        // bar would fold the gear away, so there it's left out and places
-        // still move by long-press and drag.
-        if kind == Item.Kind.place && !mode.showMap && base.count > 1 && contentWidth >= 390 {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button {
-                        startArranging()
-                    } label: {
-                        Label("Arrange", systemImage: "arrow.up.arrow.down")
-                    }
-                    .accessibilityHint(filtered ? "Clears the filters first." : "")
-                } label: {
-                    headerIcon("ellipsis")
-                }
-                .accessibilityLabel("More")
-            }
-            .keptVisible(.low)
         }
         // Settings holds the far end: the gear is the one control
         // that isn't about the list in front of you.
@@ -1052,6 +992,16 @@ struct LibraryView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tipHeight = $0 + 10 }
                 .cardListRow()
 
+            // Places move by touch-and-hold, which nothing on screen shows.
+            if tips.currentTip == nil, canReorder, base.count > 1, !searching {
+                TipView(arrangeTip)
+                    .tipBackground(AppBackground.fill)
+                    .tipCornerRadius(Radius.field)
+                    .tipImageSize(CGSize(width: 22, height: 22))
+                    .padding(.top, 6)
+                    .cardListRow()
+            }
+
             #if !APP_EXTENSION
             if #available(iOS 27.0, *), let question = askQuestion {
                 AskLibraryRow(question: question, asked: $asked) { id in
@@ -1068,9 +1018,6 @@ struct LibraryView: View {
             }
         }
         .listStyle(.plain)
-        .environment(\.editMode, $editMode)
-        // Leaving the tab ends Arrange; it's never left on behind your back.
-        .onDisappear { editMode = .inactive }
         // Opting out of the 44pt minimum row height is only for the chip
         // row, which it padded with dead air below the chips; every other
         // short row pins the old height back explicitly (frame(minHeight:))
@@ -1142,8 +1089,7 @@ struct LibraryView: View {
     /// the journal.
     @ViewBuilder
     private var browseRows: some View {
-        // Arranging is of the whole list: no chips to narrow it meanwhile.
-        if showsChipRow && !arranging {
+        if showsChipRow {
             // Not cardListRow(): its insets would win over these, and
             // the row above and below the chips wants to be tighter.
             // Places get a touch more below — their cards follow the

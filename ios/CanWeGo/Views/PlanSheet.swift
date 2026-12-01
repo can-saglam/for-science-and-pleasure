@@ -197,6 +197,8 @@ struct PlanSheet: View {
     /// all there.
     @AppStorage("plansToCalendar") private var addsToCalendar = false
     @State private var calendarRefused = false
+    /// The day line's height, when it's all the sheet holds.
+    @State private var strandedLine: CGFloat = 30
 
     private let showings: [Showing]
     private let pages: [DayPage]
@@ -353,6 +355,16 @@ struct PlanSheet: View {
 
     private func pickable(_ day: String) -> Bool { range?.contains(day) ?? false }
 
+    /// Planned, but no day is left to move it to (its dates were edited
+    /// to end before it): the plan's day and the way to remove it, with
+    /// no calendar of crossed-out days.
+    private var stranded: Bool { range == nil && item.upcomingPlan != nil }
+
+    /// Cut to the day line: the title bar above it, the button below.
+    private var strandedDetent: PresentationDetent {
+        typeSize.isAccessibilitySize ? .large : .height(strandedLine + 190)
+    }
+
     private var showingDays: Set<String> { Set(showings.map(\.date)) }
 
     private var clock: String { DayString.time(time) }
@@ -382,7 +394,11 @@ struct PlanSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    if listing {
+                    if stranded {
+                        dayLine(day)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { strandedLine = $0 }
+                    } else if listing {
                         showingsList
                     } else {
                         // The answer first, then the ways to change it.
@@ -408,9 +424,11 @@ struct PlanSheet: View {
                         timeSection
                     }
 
-                    calendarToggle
+                    if !stranded {
+                        calendarToggle
 
-                    notes
+                        notes
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 14)
@@ -420,25 +438,29 @@ struct PlanSheet: View {
             // sizes alike. Floating like the detail drawer's actions.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 FloatingActions {
-                    if item.upcomingPlan != nil {
+                    if stranded {
+                        removeOnly
+                    } else if item.upcomingPlan != nil {
                         FloatingCircleButton("Remove plan", systemImage: "calendar.badge.minus", tint: AppBackground.destructive) {
                             finish(nil)
                         }
                     }
-                    FloatingMainButton("Save plan", systemImage: "checkmark") {
-                        guard let day else { return }
-                        Haptics.success()
-                        finish((day, timed ? clock : nil))
+                    if !stranded {
+                        FloatingMainButton("Save plan", systemImage: "checkmark") {
+                            guard let day else { return }
+                            Haptics.success()
+                            finish((day, timed ? clock : nil))
+                        }
+                        .disabled(!canSave)
+                        // Dimmed says it; VoiceOver gets the reason.
+                        .accessibilityHint(day == nil ? "Pick a day first" : "")
                     }
-                    .disabled(!canSave)
-                    // Dimmed says it; VoiceOver gets the reason.
-                    .accessibilityHint(day == nil ? "Pick a day first" : "")
                 }
             }
             .background { ThemeFill(color: AppBackground.sheet) }
-            .sheetTitle("Plan a day") { dismiss() }
+            .sheetTitle(stranded ? "Your plan" : "Plan a day") { dismiss() }
         }
-        .presentationDetents([.medium, .large], selection: $detent)
+        .presentationDetents(stranded ? [strandedDetent] : [.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
         .presentationBackground(AppBackground.sheet)
         .alert("Want a nudge on the day?", isPresented: $askNudge) {
@@ -454,7 +476,10 @@ struct PlanSheet: View {
         } message: {
             Text("Notifications tell you on the day, and when someone on your list plans something.")
         }
-        .onAppear { if typeSize.isAccessibilitySize { detent = .large } }
+        .onAppear {
+            if typeSize.isAccessibilitySize { detent = .large } else if stranded { detent = strandedDetent }
+        }
+        .onChange(of: strandedLine) { _, _ in if stranded { detent = strandedDetent } }
         .onChange(of: day) { _, day in
             resuggest()
             settle(on: day)
@@ -464,6 +489,23 @@ struct PlanSheet: View {
             if on { resuggest() }
         }
         .task { await loadHours() }
+    }
+
+    /// The bar when the plan can only go: one button that says so.
+    private var removeOnly: some View {
+        Button {
+            Haptics.tap()
+            finish(nil)
+        } label: {
+            Label("Remove plan", systemImage: "calendar.badge.minus")
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 20)
+                .frame(minHeight: 54)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(AppBackground.destructive)
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 
     // MARK: - Showings
