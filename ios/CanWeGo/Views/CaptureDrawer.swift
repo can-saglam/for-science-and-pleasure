@@ -205,8 +205,14 @@ struct CaptureDrawer<Actions: View>: View {
             .padding(.trailing, sideInsets.trailing)
         }
         .onChange(of: draft != nil) { _, ready in
-            guard ready else { return }
-            AccessibilityNotification.Announcement("Ready").post()
+            guard ready, let draft else { return }
+            // What landed, and what can be done with it: "Ready" alone
+            // sent VoiceOver hunting for the card.
+            let said = [draft.title, draft.dateLine]
+                .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: ", ")
+            AccessibilityNotification.Announcement(said.isEmpty ? "Ready. Save or edit." : "\(said). Save or edit.").post()
             // The card landing, felt.
             Haptics.settle(1)
         }
@@ -466,21 +472,21 @@ struct CaptureDrawer<Actions: View>: View {
 /// grows out of. Give it and the button the same `glassEffectID` inside
 /// one `FloatingActions`.
 ///
-/// The line is moved on by the clock: what was sent first, then the same
-/// few steps for everything, holding on the last for a slow read — or
-/// going straight to it once the parser's fields are in. Each new line
-/// ticks in letter by letter as the old one lifts away, and the capsule
-/// eases to its width. VoiceOver hears the first line once.
+/// The line only moves when something has actually turned up: what was
+/// sent first; then, once the phone has a preview or a first guess, the
+/// details being checked; then, once the parser's fields are in, the photo
+/// and the map, which are all that's left.
+/// Each new line ticks in letter by letter as the old one lifts away, and
+/// the capsule eases to its width. VoiceOver hears the first line once.
 struct CaptureStatusPill: View {
     let input: CaptureInput
     /// The fields are in; only the photo and the map are left.
     var finishing = false
+    /// A preview of the link, a first guess or the page's picture is in.
+    var found = false
     @State private var step = 0
     @Environment(\.floatingRowMatch) private var match
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    /// Seconds each line stays before the next — a normal read is five or six.
-    private static let holds: [Double] = [1.6, 1.5, 1.5]
 
     private var phrases: [String] {
         let opener = switch input {
@@ -488,7 +494,13 @@ struct CaptureStatusPill: View {
         case .text: "Reading what you wrote…"
         case .image: "Reading the screenshot…"
         }
-        return [opener, "Finding the venue…", "Checking the dates…", "Almost there…"]
+        return [opener, "Checking the details…", "Adding the photo and map…"]
+    }
+
+    /// The furthest line what's come in so far allows.
+    private var reached: Int {
+        if finishing { return 2 }
+        return found ? 1 : 0
     }
 
     /// The capsule's place in the row and its glass are the row's to move,
@@ -543,17 +555,12 @@ struct CaptureStatusPill: View {
         .geometryGroup()
         .glassEffect(.regular, in: .capsule)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(phrases[0])
+        .accessibilityLabel(phrases[step])
         .task {
             AccessibilityNotification.Announcement(phrases[0]).post()
-            for hold in Self.holds {
-                try? await Task.sleep(for: .seconds(hold))
-                guard !Task.isCancelled else { return }
-                show(step + 1)
-            }
         }
-        .onChange(of: finishing, initial: true) { _, done in
-            if done { show(phrases.count - 1) }
+        .onChange(of: reached, initial: true) { _, line in
+            if line > step { show(line) }
         }
     }
 }

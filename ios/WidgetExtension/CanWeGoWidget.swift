@@ -231,12 +231,19 @@ struct RandomSaveView: View {
             Group {
                 if let item = entry.item {
                     content(item)
+                        // Next swaps the save from the widget's process;
+                        // until the new timeline lands, the old one dims,
+                        // so the tap is seen to have done something.
+                        .invalidatableContent()
                         .overlay(alignment: .topTrailing) {
                             if family != .systemSmall, entry.canSkip { nextButton }
                         }
                         .widgetURL(URL(string: "canwego://item/\(item.id.uuidString)"))
                 } else {
+                    // Nothing to show yet: a tap goes straight to adding
+                    // something, not to an empty app.
                     empty
+                        .widgetURL(URL(string: "canwego://add"))
                 }
             }
             .padding(margins)
@@ -356,8 +363,14 @@ struct RandomSaveView: View {
                 .overlay(
                     Circle().strokeBorder(typeColor.opacity(entry.photo != nil ? 0.3 : 0.18), lineWidth: 0.75)
                 )
+                .invalidatableContent()
+                // A 44 pt target around the 32 pt circle, which stays
+                // where it was.
+                .padding(6)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .padding(-6)
         .accessibilityLabel("Next save")
     }
 

@@ -51,6 +51,8 @@ struct LibraryView: View {
     /// keeps the other on the map too, so browsing both by geography flows.
     private var mode: ViewMode { .shared }
     @State private var searchOpen = false
+    /// Places' Arrange mode: drag handles on every row until Done.
+    @State private var editMode: EditMode = .inactive
     @State private var searchOpenedAt = Date.distantPast
     @FocusState private var searchFocused: Bool
     /// Apple Intelligence is ready, checked as search opens: questions
@@ -123,13 +125,69 @@ struct LibraryView: View {
         if openNow, item.isPlace, !item.isOpenNow {
             return false
         }
-        if !query.isEmpty {
-            let probe = DuplicateFinder.fold(query)
-            return [item.title, item.venue, item.area, item.notes, item.summary]
-                .compactMap(\.self)
-                .contains { DuplicateFinder.fold($0).contains(probe) }
+        return query.isEmpty || matchesQuery(item)
+    }
+
+    private func matchesQuery(_ item: Item) -> Bool {
+        let probe = DuplicateFinder.fold(query)
+        return [item.title, item.venue, item.area, item.notes, item.summary]
+            .compactMap(\.self)
+            .contains { DuplicateFinder.fold($0).contains(probe) }
+    }
+
+    // MARK: - Search (both tabs)
+
+    /// Words typed into search: the page becomes one list of matches from
+    /// both tabs, so a place isn't "nothing matches" because Events was
+    /// the tab you were on. The chips are for browsing a tab and sit out.
+    private var searching: Bool {
+        searchOpen && !query.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    private struct SearchGroup {
+        let kind: String
+        let title: String
+        let items: [Item]
+    }
+
+    /// This tab's matches first, then the other's; within each, the list's
+    /// own order, then anything gone to or missed, most recent first.
+    private var searchGroups: [SearchGroup] {
+        let kinds = kind == Item.Kind.place ? [Item.Kind.place, Item.Kind.event] : [Item.Kind.event, Item.Kind.place]
+        return kinds.compactMap { k in
+            let found = library.filter { $0.kind == k && !$0.isTrashed && matchesQuery($0) }
+            let active = Self.ordered(found.filter { !$0.isDone && !$0.isMissed }, kind: k)
+            let over = found
+                .filter { $0.isDone || $0.isMissed }
+                .sorted { archiveDate($0) != archiveDate($1) ? archiveDate($0) > archiveDate($1) : newerFirst($0, $1) }
+            let items = active + over
+            guard !items.isEmpty else { return nil }
+            return SearchGroup(kind: k, title: k == Item.Kind.place ? "Places" : "Events", items: items)
         }
-        return true
+    }
+
+    @ViewBuilder
+    private var searchRows: some View {
+        let groups = searchGroups
+        ForEach(groups, id: \.kind) { group in
+            SectionHeader(title: group.title, count: group.items.count)
+                .frame(minHeight: 44)
+                .cardListRow()
+            ForEach(group.items) { item in
+                ItemCardRow(item: item, compact: item.isDone || item.isMissed) { selected = item }
+            }
+        }
+        if groups.isEmpty && askQuestion == nil {
+            // The empty state's title alone: no hint line under it.
+            Text("Nothing matches")
+                .font(.displayBold(.card))
+                .foregroundStyle(AppBackground.ink)
+                .accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 12)
+                .padding(.top, 40)
+                .cardListRow()
+        }
     }
 
     /// The search, when it reads like a question for the library.
@@ -402,12 +460,8 @@ struct LibraryView: View {
     }
 
     /// Been and Missed woven together, most recent first — done things by
-    /// when you went, missed things by when they ended.
-    /// Named for what it mostly holds: the saves you went to, with the
-    /// missed ones one tap away under All. Only missed: it says so.
-    private var archiveTitle: String { been.isEmpty ? "Missed" : Voice.didGoSection }
-    private var archiveCount: Int { been.isEmpty ? missed.count : been.count }
-
+    /// when you went, missed things by when they ended. The Archive
+    /// header counts all of it.
     private var archiveAll: [Item] {
         (been + missed).sorted {
             archiveDate($0) != archiveDate($1)
@@ -445,6 +499,36 @@ struct LibraryView: View {
 
     private var canReorder: Bool {
         kind == Item.Kind.place && category == nil && area == nil && query.isEmpty && !nearMe && !openNow
+    }
+
+    private var arranging: Bool { editMode == .active }
+
+    /// Anything narrowing the list, which arranging needs gone.
+    private var filtered: Bool {
+        category != nil || area != nil || !query.isEmpty || nearMe || openNow
+    }
+
+    /// With filters on, Arrange clears them first: a disabled item would
+    /// only say no, and it's the whole list that's being arranged anyway.
+    /// VoiceOver is told; on screen, the full list coming back says it.
+    private func startArranging() {
+        Haptics.tap()
+        withAnimation(.snappy) {
+            category = nil
+            area = nil
+            nearMe = false
+            openNow = false
+            searchOpen = false
+            query = ""
+            editMode = .active
+        }
+        asked = nil
+        AccessibilityNotification.Announcement("Arranging. Drag places by their handles, then tap Done.").post()
+    }
+
+    private func finishArranging() {
+        Haptics.tap()
+        withAnimation(.snappy) { editMode = .inactive }
     }
 
     private func move(from source: IndexSet, to destination: Int) {
@@ -534,58 +618,29 @@ struct LibraryView: View {
             // the map — this one sits left of the group and steps aside, so
             // the gear and toggle hold the very right end on both views.
             .toolbar {
-                if !mode.showMap {
+                if arranging {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            Haptics.tap()
-                            if searchOpen {
-                                // Opening the field relayouts the bar, and
-                                // the same tap is delivered again. Ignore
-                                // that echo so the field isn't closed by
-                                // the gesture that opened it.
-                                guard Date.now.timeIntervalSince(searchOpenedAt) > 0.45 else { return }
-                                closeSearch()
-                            } else {
-                                searchOpenedAt = .now
-                                withAnimation(.snappy) { searchOpen = true }
-                            }
-                        } label: {
-                            headerIcon("magnifyingglass")
-                        }
-                        .accessibilityLabel("Search")
+                        Button("Done") { finishArranging() }
+                            .fontWeight(.semibold)
                     }
-                    .keptVisible(.high)
+                } else {
+                    browseToolbar
                 }
-                // Nothing to pin, no map; on the map, always the way back.
-                if mode.showMap || visible.contains(where: { $0.coordinate != nil }) {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button {
-                            Haptics.tap()
-                            withAnimation(.snappy) {
-                                mode.showMap.toggle()
-                                // A hidden search would go on filtering.
-                                searchOpen = false
-                                query = ""
-                            }
-                        } label: {
-                            headerIcon(mode.showMap ? "list.bullet" : "map")
-                        }
-                        .accessibilityLabel(mode.showMap ? "Show list" : "Show map")
-                    }
-                    .keptVisible(.high)
-                }
-                // Settings holds the far end: the gear is the one control
-                // that isn't about the list in front of you.
-                ToolbarItem(placement: .topBarTrailing) {
-                    SettingsButton()
-                }
-                .keptVisible(.low)
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if searchOpen && !mode.showMap {
                     searchField
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
+            }
+            // The map always shows everything: a chip left on in the list
+            // would otherwise quietly thin the pins, with no chip in sight.
+            .onChange(of: mode.showMap) { _, onMap in
+                guard onMap else { return }
+                category = nil
+                area = nil
+                openNow = false
+                editMode = .inactive
             }
             // CWG_SEARCH is only set by automated test runs.
             .task {
@@ -636,6 +691,78 @@ struct LibraryView: View {
                 if env["CWG_MAP"] != nil { mode.showMap = true }
             }
         }
+    }
+
+    /// The bar while browsing: search, the map, Places' Arrange menu, and
+    /// Settings at the far end.
+    @ToolbarContentBuilder
+    private var browseToolbar: some ToolbarContent {
+        if !mode.showMap {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Haptics.tap()
+                    if searchOpen {
+                        // Opening the field relayouts the bar, and
+                        // the same tap is delivered again. Ignore
+                        // that echo so the field isn't closed by
+                        // the gesture that opened it.
+                        guard Date.now.timeIntervalSince(searchOpenedAt) > 0.45 else { return }
+                        closeSearch()
+                    } else {
+                        searchOpenedAt = .now
+                        withAnimation(.snappy) { searchOpen = true }
+                    }
+                } label: {
+                    headerIcon("magnifyingglass")
+                }
+                .accessibilityLabel("Search")
+            }
+            .keptVisible(.high)
+        }
+        // Nothing to pin, no map; on the map, always the way back.
+        if mode.showMap || visible.contains(where: { $0.coordinate != nil }) {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Haptics.tap()
+                    withAnimation(.snappy) {
+                        mode.showMap.toggle()
+                        // A hidden search would go on filtering.
+                        searchOpen = false
+                        query = ""
+                    }
+                } label: {
+                    headerIcon(mode.showMap ? "list.bullet" : "map")
+                }
+                .accessibilityLabel(mode.showMap ? "Show list" : "Show map")
+            }
+            .keptVisible(.high)
+        }
+        // Places only: Arrange, tucked in a menu. A fourth control only
+        // fits beside the wordmark from a 6.3-inch phone up; narrower, the
+        // bar would fold the gear away, so there it's left out and places
+        // still move by long-press and drag.
+        if kind == Item.Kind.place && !mode.showMap && base.count > 1 && contentWidth >= 390 {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button {
+                        startArranging()
+                    } label: {
+                        Label("Arrange", systemImage: "arrow.up.arrow.down")
+                    }
+                    .accessibilityHint(filtered ? "Clears the filters first." : "")
+                } label: {
+                    headerIcon("ellipsis")
+                }
+                .accessibilityLabel("More")
+            }
+            .keptVisible(.low)
+        }
+        // Settings holds the far end: the gear is the one control
+        // that isn't about the list in front of you.
+        ToolbarItem(placement: .topBarTrailing) {
+            SettingsButton()
+        }
+        .keptVisible(.low)
     }
 
     /// Room for the list and the pane side by side: iPhone Duo open in
@@ -692,9 +819,32 @@ struct LibraryView: View {
     }
 
     /// The glass search row that drops in under the header when the
-    /// magnifier is tapped. The X inside the field is the way out — it
-    /// dismisses search altogether; scrolling the list works too (see `list`).
+    /// magnifier is tapped. As in Mail: the ⓧ inside the field clears what's
+    /// typed, and Cancel beside it closes search. Scrolling an empty search
+    /// away works too (see `list`).
     private var searchField: some View {
+        HStack(spacing: 12) {
+            searchCapsule
+            Button("Cancel") { closeSearch() }
+                .foregroundStyle(AppBackground.ink)
+                .buttonStyle(.plain)
+                .frame(minHeight: 44)
+                .contentShape(.rect)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 2)
+        .padding(.bottom, 8)
+        .task {
+            searchFocused = true
+            searchOpenedAt = .now
+            #if !APP_EXTENSION
+            if #available(iOS 27.0, *) { askable = LibraryAsk.isAvailable }
+            #endif
+        }
+        .onDisappear { searchFocused = false }
+    }
+
+    private var searchCapsule: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
                 .font(.subheadline)
@@ -709,33 +859,29 @@ struct LibraryView: View {
                     guard let question = askQuestion else { return }
                     withAnimation(.snappy) { asked = question }
                 }
-            Button {
-                closeSearch()
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.body)
-                    .foregroundStyle(AppBackground.secondaryInk)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
+            if !query.isEmpty {
+                Button {
+                    Haptics.tap()
+                    withAnimation(.snappy) { query = "" }
+                    asked = nil
+                    searchFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.body)
+                        .foregroundStyle(AppBackground.tertiaryInk)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear text")
+                .padding(.trailing, -11)
+                .transition(.opacity)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Close search")
-            .padding(.trailing, -11)
         }
         .padding(.horizontal, 14)
         .frame(minHeight: 44)
         .glassEffect(.regular, in: .capsule)
-        .padding(.horizontal, 20)
-        .padding(.top, 2)
-        .padding(.bottom, 8)
-        .task {
-            searchFocused = true
-            searchOpenedAt = .now
-            #if !APP_EXTENSION
-            if #available(iOS 27.0, *) { askable = LibraryAsk.isAvailable }
-            #endif
-        }
-        .onDisappear { searchFocused = false }
+        .animation(.snappy, value: query.isEmpty)
     }
 
     /// A search asked for from outside, if it's for this tab.
@@ -762,6 +908,9 @@ struct LibraryView: View {
 
     private func showRefreshNotice(_ text: String, icon: String) {
         withAnimation(.snappy) { refreshNotice = (text, icon) }
+        // The pill is gone in a few seconds and VoiceOver never lands on
+        // it, so it's said aloud as well.
+        AccessibilityNotification.Announcement(text).post()
         Task {
             try? await Task.sleep(for: .seconds(2.5))
             withAnimation(.snappy) { refreshNotice = nil }
@@ -912,111 +1061,16 @@ struct LibraryView: View {
             }
             #endif
 
-            if !chipCategories.isEmpty || !chipAreas.isEmpty || showsNearMe || showsOpenNow {
-                // Not cardListRow(): its insets would win over these, and
-                // the row above and below the chips wants to be tighter.
-                // Places get a touch more below — their cards follow the
-                // chips directly, with no section header to give them air.
-                chipRow
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
-                    // Full-bleed row, 20pt padding inside the scroller, so
-                    // the first chip still lines up with the cards and the
-                    // scroll view can clip instead of spilling.
-                    .listRowInsets(.init(
-                        top: 5,
-                        leading: 0,
-                        bottom: kind == Item.Kind.place ? 16 : 0,
-                        trailing: 0
-                    ))
-            }
-
-            if kind == Item.Kind.event {
-                eventList
+            if searching {
+                searchRows
             } else {
-                placeList
+                browseRows
             }
-
-            if (1...Self.shortList).contains(base.count), query.isEmpty, category == nil, area == nil,
-               !openNow, !suggestionPicks.isEmpty || findingCity != nil {
-                suggestionChips
-                    .padding(.top, 4)
-                    .cardListRow()
-            }
-
-            if visible.isEmpty && !been.isEmpty && query.isEmpty && category == nil && area == nil && !openNow {
-                EmptyState(
-                    title: "Nothing coming up",
-                    message: kind == Item.Kind.place
-                        ? "You\u{2019}ve been everywhere you saved. Where next?"
-                        : "Everything you saved has been and gone. What\u{2019}s next?"
-                ) {
-                    suggestionChips
-                }
-                .padding(.vertical, 8)
-                .cardListRow()
-            }
-
-            if visible.isEmpty && been.isEmpty && missed.isEmpty && base.isEmpty && awaitingFirstPull {
-                EmptyState(
-                    title: partnerFirstName.map { "\($0)\u{2019}s saves are on the way" } ?? "Your list is on the way",
-                    message: "Give it a moment. Everything already saved lands here.",
-                    glyph: "arrow.triangle.2.circlepath"
-                ) {
-                    ProgressView()
-                }
-                .padding(.top, 40)
-                .cardListRow()
-            } else if visible.isEmpty && ((been.isEmpty && missed.isEmpty) || openNow) {
-                let filtered = category != nil || area != nil || openNow || !query.isEmpty
-                if base.isEmpty && !filtered {
-                    // Nothing in this tab: the first-time version when the
-                    // whole library is new, with things to start from.
-                    let firstTime = !library.contains { !$0.isTrashed }
-                    EmptyState(
-                        title: firstTime ? firstTitle : emptyTitle,
-                        message: firstTime ? firstPrompt : emptyPrompt
-                    ) {
-                        suggestionChips
-                    }
-                    // Down by the tab bar, leaving the space above for an
-                    // illustration. The tip row (a sliver even with no tip)
-                    // comes off both ends, so it stays put whether or not a
-                    // tip shows.
-                    .frame(minHeight: max(listHeight - 24 - 2 * tipHeight, 0), alignment: .bottom)
-                    .padding(.bottom, tipHeight)
-                    .cardListRow()
-                } else if askQuestion == nil {
-                    EmptyState(
-                        title: base.isEmpty ? emptyTitle : (openNowOnly ? (checkingHours ? "Checking hours…" : "Nothing open right now") : "Nothing matches"),
-                        message: base.isEmpty ? emptyPrompt : (openNowOnly
-                            ? (base.count > Self.openNowLookups
-                                ? "Out of the \(Self.openNowLookups) places nearest you."
-                                : "None of your saved places are open right now.")
-                            : "Try a different word, or clear the filters."),
-                        glyph: category != nil ? emptyGlyph : nil
-                    ) {
-                        if filtered {
-                            Button("Clear filters") {
-                                Haptics.tap()
-                                withAnimation(.snappy) {
-                                    category = nil
-                                    area = nil
-                                    openNow = false
-                                    query = ""
-                                }
-                            }
-                            .buttonStyle(.glass)
-                        }
-                    }
-                    .padding(.top, 40)
-                    .cardListRow()
-                }
-            }
-
-            journal
         }
         .listStyle(.plain)
+        .environment(\.editMode, $editMode)
+        // Leaving the tab ends Arrange; it's never left on behind your back.
+        .onDisappear { editMode = .inactive }
         // Opting out of the 44pt minimum row height is only for the chip
         // row, which it padded with dead air below the chips; every other
         // short row pins the old height back explicitly (frame(minHeight:))
@@ -1084,12 +1138,129 @@ struct LibraryView: View {
         .appBackground(kind == Item.Kind.place ? AppBackground.places : AppBackground.library)
     }
 
+    /// The page as browsed: chips, the tab's list, its empty states and
+    /// the journal.
+    @ViewBuilder
+    private var browseRows: some View {
+        // Arranging is of the whole list: no chips to narrow it meanwhile.
+        if showsChipRow && !arranging {
+            // Not cardListRow(): its insets would win over these, and
+            // the row above and below the chips wants to be tighter.
+            // Places get a touch more below — their cards follow the
+            // chips directly, with no section header to give them air.
+            chipRow
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                // Full-bleed row, 20pt padding inside the scroller, so
+                // the first chip still lines up with the cards and the
+                // scroll view can clip instead of spilling. The chips'
+                // taller targets take their room out of these insets:
+                // 7 pt over the capsules, as before, and Places' 18 under.
+                .listRowInsets(.init(
+                    top: max(7 - ChipRow.reach, 0),
+                    leading: 0,
+                    bottom: kind == Item.Kind.place ? 18 - ChipRow.reach : 0,
+                    trailing: 0
+                ))
+        }
+
+        if kind == Item.Kind.event {
+            eventList
+        } else {
+            placeList
+        }
+
+        if (1...Self.shortList).contains(base.count), query.isEmpty, category == nil, area == nil,
+           !openNow, !suggestionPicks.isEmpty || findingCity != nil {
+            suggestionChips
+                .padding(.top, 4)
+                .cardListRow()
+        }
+
+        if visible.isEmpty && !been.isEmpty && query.isEmpty && category == nil && area == nil && !openNow {
+            EmptyState(
+                title: "Nothing coming up",
+                message: kind == Item.Kind.place
+                    ? "You\u{2019}ve been everywhere you saved. Where next?"
+                    : "Everything you saved has been and gone. What\u{2019}s next?"
+            ) {
+                suggestionChips
+            }
+            .padding(.vertical, 8)
+            .cardListRow()
+        }
+
+        if visible.isEmpty && been.isEmpty && missed.isEmpty && base.isEmpty && awaitingFirstPull {
+            EmptyState(
+                title: partnerFirstName.map { "\($0)\u{2019}s saves are on the way" } ?? "Your list is on the way",
+                message: "Give it a moment. Everything already saved lands here.",
+                glyph: "arrow.triangle.2.circlepath"
+            ) {
+                ProgressView()
+            }
+            .padding(.top, 40)
+            .cardListRow()
+        } else if visible.isEmpty && ((been.isEmpty && missed.isEmpty) || openNow) {
+            let filtered = category != nil || area != nil || openNow || !query.isEmpty
+            if base.isEmpty && !filtered {
+                // Nothing in this tab: the first-time version when the
+                // whole library is new, with things to start from.
+                let firstTime = !library.contains { !$0.isTrashed }
+                EmptyState(
+                    title: firstTime ? firstTitle : emptyTitle,
+                    message: firstTime ? firstPrompt : emptyPrompt
+                ) {
+                    suggestionChips
+                }
+                // Down by the tab bar, leaving the space above for an
+                // illustration. The tip row (a sliver even with no tip)
+                // comes off both ends, so it stays put whether or not a
+                // tip shows.
+                .frame(minHeight: max(listHeight - 24 - 2 * tipHeight, 0), alignment: .bottom)
+                .padding(.bottom, tipHeight)
+                .cardListRow()
+            } else if askQuestion == nil {
+                EmptyState(
+                    title: base.isEmpty ? emptyTitle : (openNowOnly ? (checkingHours ? "Checking hours…" : "Nothing open right now") : "Nothing matches"),
+                    message: base.isEmpty ? emptyPrompt : (openNowOnly
+                        ? (base.count > Self.openNowLookups
+                            ? "Out of the \(Self.openNowLookups) places nearest you."
+                            : "None of your saved places are open right now.")
+                        : "Try a different word, or clear the filters."),
+                    glyph: category != nil ? emptyGlyph : nil
+                ) {
+                    if filtered {
+                        Button("Clear filters") {
+                            Haptics.tap()
+                            withAnimation(.snappy) {
+                                category = nil
+                                area = nil
+                                openNow = false
+                                query = ""
+                            }
+                        }
+                        .buttonStyle(.glass)
+                    }
+                }
+                .padding(.top, 40)
+                .cardListRow()
+            }
+        }
+
+        journal
+    }
+
     /// Urgency first, then the simply-on, then the far horizon.
     @ViewBuilder
     private var eventList: some View {
-        ForEach(eventSections, id: \.0) { section in
+        let sections = eventSections
+        ForEach(sections, id: \.0) { section in
             SectionHeader(title: section.0, count: section.1.count)
                 .frame(minHeight: 44)
+                // Events have no inset under the chips to lend their
+                // targets, so the header straight after gives the 5 pt back
+                // and its title sits exactly where it did.
+                .padding(.top, section.0 == sections.first?.0 && showsChipRow ? 2 - ChipRow.reach : 0)
                 .cardListRow()
             ForEach(section.1) { item in
                 ItemCardRow(item: item) { selected = item }
@@ -1319,8 +1490,8 @@ struct LibraryView: View {
                 }
             } label: {
                 HStack(spacing: 6) {
-                    Text(archiveTitle)
-                    Text("\(archiveCount)")
+                    Text("Archive")
+                    Text("\(archiveAll.count)")
                         .foregroundStyle(AppBackground.tertiaryInk)
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -1337,7 +1508,7 @@ struct LibraryView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(archiveTitle), \(archiveCount)")
+            .accessibilityLabel("Archive, \(archiveAll.count)")
             .accessibilityHint(archiveOpen ? "Collapse" : "Expand")
             .accessibilityAddTraits(.isButton)
             .frame(minHeight: 44)
@@ -1365,6 +1536,10 @@ struct LibraryView: View {
                 }
             }
         }
+    }
+
+    private var showsChipRow: Bool {
+        !chipCategories.isEmpty || !chipAreas.isEmpty || showsNearMe || showsOpenNow
     }
 
     private var chipRow: some View {
@@ -1459,7 +1634,6 @@ private struct ChipRow: View {
                     }
                 }
             }
-            .padding(.vertical, 2)
             .padding(.horizontal, 20)
         }
         // Clipped, but not at its own bounds: those crop the glass's soft
@@ -1499,6 +1673,16 @@ private struct ChipRow: View {
             .font(.caption.weight(.medium))
             .padding(.horizontal, 14)
             .padding(.vertical, 7)
+            // Not .interactive(): touch-tracking glass deforms under the finger,
+            // which reads as wobble when a swipe drags across the row.
+            .glassEffect(
+                isOn ? .regular.tint(AppBackground.ink.opacity(0.92)) : .regular,
+                in: .capsule
+            )
+            // The capsule is about 30 pt tall; the target is 44. The room
+            // comes out of the row's own insets, so nothing on screen moves.
+            .padding(.vertical, Self.reach)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isOn ? [.isSelected] : [])
@@ -1506,12 +1690,9 @@ private struct ChipRow: View {
         // Explicit colors: the system styles both resolve near-white here,
         // leaving white text on white glass.
         .foregroundStyle(isOn ? AppBackground.base : AppBackground.ink)
-        // Not .interactive(): touch-tracking glass deforms under the finger,
-        // which reads as wobble when a swipe drags across the row.
-        .glassEffect(
-            isOn ? .regular.tint(AppBackground.ink.opacity(0.92)) : .regular,
-            in: .capsule
-        )
     }
+
+    /// What each chip's target reaches past its capsule, above and below.
+    static let reach: CGFloat = 7
 }
 

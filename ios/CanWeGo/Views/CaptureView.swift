@@ -51,6 +51,14 @@ struct CaptureView: View {
     /// screenshot, which have no preview of their own.
     @State private var foundPhoto: URL?
     @State private var parseTask: Task<Void, Never>?
+    /// Counts the read's wait; past it, "Save now" is offered.
+    @State private var slowTask: Task<Void, Never>?
+    /// The read has run past the usual wait.
+    @State private var slow = false
+    /// What the read in flight was sent, for a save made before it's done.
+    @State private var sentText: String?
+    /// A save made mid-read, which that read finishes once it's back.
+    @State private var handoff = Handoff()
     @State private var peekTask: Task<Void, Never>?
     @State private var photoTask: Task<Void, Never>?
     /// The last parse failed for want of a connection.
@@ -215,7 +223,9 @@ struct CaptureView: View {
         .interactiveDismissDisabled(hasWork)
         // Closing mid-read stops the parse and the link preview with it.
         .onDisappear {
-            parseTask?.cancel()
+            // Saved mid-read: the read carries on and finishes the save.
+            if handoff.id == nil { parseTask?.cancel() }
+            slowTask?.cancel()
             peekTask?.cancel()
             photoTask?.cancel()
         }
@@ -531,12 +541,82 @@ struct CaptureView: View {
         FloatingActions {
             if let draft {
                 cardActions(draft)
+            } else if saved {
+                // Saved before the read was done: the button says so.
+                FloatingMainButton("Saved", systemImage: "checkmark.circle.fill") {}
+                    .glassEffectID("main", in: glass)
+                    .allowsHitTesting(false)
+            } else if slow {
+                // A long read: the status capsule becomes the save, made
+                // now, the card finished when the read is back. The drawer
+                // above still shows it reading.
+                FloatingMainButton("Save now, we\u{2019}ll finish it", systemImage: "checkmark") {
+                    saveNow()
+                }
+                .glassEffectID("main", in: glass)
+                .accessibilityHint("Adds it to your list now. The card fills in when the read is back.")
             } else {
-                CaptureStatusPill(input: reading ?? .text, finishing: early != nil)
+                CaptureStatusPill(input: reading ?? .text, finishing: early != nil, found: foundSomething)
                     .glassEffectID("main", in: glass)
             }
         }
         .animation(reduceMotion ? nil : .snappy, value: editing)
+    }
+
+    /// The phone has something to show for the read: the link's preview,
+    /// the quick guess, or the page's picture.
+    private var foundSomething: Bool {
+        peek != nil || firstLook != nil || pickedLook != nil || foundPhoto != nil
+    }
+
+    /// The best card there is so far, to save before the read is done:
+    /// the parser's fields, a pick's own, the quick guess, or failing those
+    /// the link's preview or the words typed, which the read then replaces.
+    /// Nil only for a picture nothing has been read off yet.
+    private func quickCard() -> Item? {
+        if let card = early ?? pickedLook ?? firstLook,
+           !card.title.trimmingCharacters(in: .whitespaces).isEmpty {
+            return card
+        }
+        let sent = sentText ?? ""
+        let link = LinkPeek.firstURL(in: sent)
+        let firstLine = sent.split(whereSeparator: \.isNewline).first.map(String.init)
+        let named = peek?.title ?? (link == nil ? firstLine : LinkPeek.site(in: sent))
+        guard let named = named?.trimmingCharacters(in: .whitespacesAndNewlines), !named.isEmpty else { return nil }
+        let item = Item()
+        item.kind = manualKind
+        item.title = String(named.prefix(120))
+        item.url = link?.absoluteString
+        return item
+    }
+
+    /// "Save now, we'll finish it": the card as it stands goes in the list
+    /// as an offline draft would, and the read under way writes the rest
+    /// onto it when it's back (or the draft queue does, if it fails).
+    /// With nothing to show yet, it's parked like an offline save instead.
+    private func saveNow() {
+        guard busy, draft == nil, !saved, handoff.id == nil else { return }
+        guard let card = quickCard() else {
+            let id = UUID()
+            OfflineDrafts.enqueue(id: id, text: sentText, imageJPEG: imageJPEG, inLibrary: false)
+            handoff.id = id
+            Haptics.success()
+            withAnimation(Motion.confirm) { saved = true }
+            AccessibilityNotification.Announcement("Saved. It\u{2019}ll be in your list when it\u{2019}s finished.").post()
+            Task {
+                try? await Task.sleep(for: Motion.confirmHold)
+                dismiss()
+            }
+            return
+        }
+        handoff.id = card.id
+        guard save(card) else {
+            // A full day or category: the drawer that asks is up, and the
+            // read finishes here as usual.
+            handoff.id = nil
+            return
+        }
+        OfflineDrafts.enqueue(id: card.id, text: sentText, imageJPEG: imageJPEG, inLibrary: true)
     }
 
     @ViewBuilder
@@ -657,7 +737,12 @@ struct CaptureView: View {
     /// the field once the read is over, for the duplicate check and Try
     /// again.
     private func parse(link: String? = nil) async {
+        // Held here, not read off the view later: a save made mid-read
+        // closes the sheet, and the read still has to find both.
+        let handoff = self.handoff
+        let context = self.context
         busy = true
+        slow = false
         errorMessage = nil
         nudge = nil
         offline = false
@@ -666,6 +751,16 @@ struct CaptureView: View {
         foundPhoto = nil
         defer { busy = false }
         let trimmed = (link ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
+        sentText = trimmed.isEmpty ? nil : trimmed
+        // Most reads are back in five or six seconds; past eight, the
+        // card can be saved as it stands and finished later.
+        slowTask?.cancel()
+        slowTask = Task {
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled, busy, draft == nil, !saved else { return }
+            withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .snappy) { slow = true }
+            AccessibilityNotification.Announcement("Still reading. Save now, and we\u{2019}ll finish it.").post()
+        }
         withAnimation(reveal) {
             peek = nil
             reading = CaptureInput(text: trimmed, hasImage: imageJPEG != nil)
@@ -689,6 +784,8 @@ struct CaptureView: View {
             look.cancel()
             peekTask?.cancel()
             photoTask?.cancel()
+            slowTask?.cancel()
+            slow = false
         }
         do {
             let card = try await ParseClient.parse(
@@ -710,6 +807,10 @@ struct CaptureView: View {
                     }
                 }
             )
+            if let id = handoff.id {
+                OfflineDrafts.finish(id, with: card, context: context)
+                return
+            }
             guard !Task.isCancelled else { return }
             // The card's photo lands with the card when it can.
             if let url = card.image_url.flatMap(URL.init(string:)) {
@@ -722,7 +823,8 @@ struct CaptureView: View {
             loadLibrary()
             withAnimation(reveal) { draft = parsed }
         } catch {
-            guard !Task.isCancelled else { return }
+            // Saved mid-read: the draft queue tries again later.
+            guard !Task.isCancelled, handoff.id == nil else { return }
             if let link { text = link }
             // Back to the composer, the input still in it (a
             // recommendation's link too, for Try again).
@@ -784,18 +886,20 @@ struct CaptureView: View {
     /// Parse first, paywall second: the finished card is on screen when a
     /// full day or a full category is mentioned, and it saves itself once
     /// Plus lands.
-    private func save(_ item: Item) {
+    @discardableResult
+    private func save(_ item: Item) -> Bool {
         if DailyCap.isFull(adding: item, context: context) {
             Haptics.tap()
             if GroupStore.shared.card?.isPlus == true { busyDay = true } else { paywall = .daily }
-            return
+            return false
         }
         if !item.isDone, let full = CategoryCap.overflow(item, context: context) {
             Haptics.tap()
             paywall = .category(full)
-            return
+            return false
         }
         commit(item)
+        return true
     }
 
     /// Today is full: the card goes to the phone's inbox, which lands it
@@ -840,6 +944,13 @@ struct CaptureView: View {
             dismiss()
         }
     }
+}
+
+/// The id of a save made before its read was back. A class, so the read
+/// still sees it once the sheet has gone.
+@MainActor
+private final class Handoff {
+    var id: UUID?
 }
 
 enum CaptureNudge {

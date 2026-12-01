@@ -136,6 +136,22 @@ enum OfflineDrafts {
         }
     }
 
+    /// A queued save whose read was still under way when it was saved
+    /// ("Save now, we'll finish it"): that read's card, written on as the
+    /// queue would, without looking it up twice.
+    static func finish(_ id: UUID, with card: ParseClient.Card, context: ModelContext) {
+        guard let entry = entries.first(where: { $0.id == id }) else { return }
+        if entry.inLibrary {
+            fill(id, with: card, context: context)
+        } else {
+            guard let userId = SupabaseAuth.shared.userId,
+                  (try? SharedInbox.write(SharedInbox.PendingSave(card: card, url: card.url, userId: userId))) != nil
+            else { return }
+            NotificationCenter.default.post(name: .cwgInboxChanged, object: nil)
+        }
+        remove(id)
+    }
+
     /// The input as a plain save: the first line as its title, the whole
     /// text in its notes, the picture as its cover. False when the picture
     /// couldn't go up yet, so it's tried again later.

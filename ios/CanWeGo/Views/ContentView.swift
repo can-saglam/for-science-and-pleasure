@@ -110,7 +110,25 @@ private struct TabBarAddButtonReader: UIViewRepresentable {
             }
         }
 
+        /// Add only sits in the bar as a tab so it can be the system's
+        /// glass circle; it's an action, so VoiceOver should hear a button
+        /// that opens the composer, not a search tab. The bar's own button
+        /// for it is the one round control in the bar. Set on every read:
+        /// the bar can rebuild its buttons.
+        private func presentAddAsButton() {
+            guard let add = window?.firstDescendant(where: { $0 is UITabBar })?
+                .firstDescendant(where: {
+                    $0.isAccessibilityElement && (40...90).contains($0.bounds.width)
+                        && abs($0.bounds.width - $0.bounds.height) < 8
+                })
+            else { return }
+            if add.accessibilityTraits != .button { add.accessibilityTraits = .button }
+            if add.accessibilityLabel != title { add.accessibilityLabel = title }
+            if add.accessibilityHint == nil { add.accessibilityHint = "Opens the composer" }
+        }
+
         private func read() {
+            presentAddAsButton()
             // iPhone Duo's bar down the side isn't a UITabBar, so failing
             // that, any button-sized view carrying the tab's title.
             guard let window,
@@ -167,10 +185,13 @@ struct ContentView: View {
     @State private var deepLinked: Item?
     /// A notification/widget/Spotlight tap on a save that no longer exists.
     @State private var goneItem = false
-    /// A save link that led nowhere (removed, mistyped, or offline).
-    @State private var sharedMissing = false
+    /// A save link that couldn't be opened: why, and the token to retry.
+    @State private var sharedFailure: SharedFailure?
     /// An invite code that arrived by link; presents the Join sheet.
     @State private var joinCode: String?
+    /// A passing word from elsewhere in the app (`.cwgBanner`), shown with
+    /// the undo toasts for a few seconds.
+    @State private var banner: String?
     /// Plans whose day has gone by: "Did you make it?"
     @State private var followUp: PlanFollowUp?
     @State private var finishedPass: FinishedPass?
@@ -311,13 +332,9 @@ struct ContentView: View {
                 openItem(id)
             }
         }
-        // The home-screen widget deep-links canwego://item/<uuid>.
-        .onOpenURL { url in
-            guard url.scheme == "canwego", url.host() == "item",
-                  let id = UUID(uuidString: url.lastPathComponent)
-            else { return }
-            openItem(id)
-        }
+        // The home-screen widget deep-links canwego://item/<uuid>, and
+        // canwego://add from its empty state.
+        .onOpenURL { openOwnLink($0) }
         // An invite link while signed in: straight to the Join sheet with
         // the code filled in (RootGate parks it; a cold start reads it
         // from there once this view exists).
@@ -327,11 +344,6 @@ struct ContentView: View {
         // A save link: its card opens in the composer, ready to save.
         .onReceive(NotificationCenter.default.publisher(for: .cwgSharedSave)) { note in
             if let token = note.object as? String { openShared(token) }
-        }
-        .alert("This save isn\u{2019}t here", isPresented: $sharedMissing) {
-            Button("OK") {}
-        } message: {
-            Text("The link may be incomplete, or you\u{2019}re offline. Ask whoever sent it to share it again.")
         }
         .task {
             if let token = ShareGate.pendingToken { openShared(token) }
@@ -354,6 +366,15 @@ struct ContentView: View {
         // Five-second Undo after a save, a swipe-delete or "We did go!".
         .overlay(alignment: .bottom) {
             VStack(spacing: 10) {
+                if let banner {
+                    Text(banner)
+                        .font(.subheadline)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 14)
+                        .glassEffect(.regular, in: .capsule)
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                }
                 if let saved = undoBin.saved {
                     undoToast("Saved \u{201c}\(saved.title)\u{201d}") {
                         undoBin.undoSave(in: context)
@@ -383,6 +404,13 @@ struct ContentView: View {
             .animation(reduceMotion ? nil : .snappy, value: undoBin.deleted?.id)
             .animation(reduceMotion ? nil : .snappy, value: undoBin.done?.id)
             .animation(reduceMotion ? nil : .snappy, value: undoBin.unplanned?.id)
+            .animation(reduceMotion ? nil : .snappy, value: banner)
+        }
+        // Here, not on the toasts' stack: with nothing showing, that stack
+        // is empty and never subscribes.
+        .onReceive(NotificationCenter.default.publisher(for: .cwgBanner)) { note in
+            guard let message = note.object as? String else { return }
+            showBanner(message)
         }
         .onChange(of: undoBin.saved?.id) { _, id in
             if id != nil { announceUndo("Saved. Undo available.") }
@@ -394,6 +422,9 @@ struct ContentView: View {
         }
         .onChange(of: undoBin.done?.id) { _, id in
             if id != nil { announceUndo("\(Voice.didGo). Undo available.") }
+        }
+        .onChange(of: undoBin.unplanned?.id) { _, id in
+            if id != nil { announceUndo("Plan removed. Undo available.") }
         }
         // First sign-in on a fresh install: don't present empty tabs while
         // the shared library is still on its way down — and if that first
@@ -437,6 +468,22 @@ struct ContentView: View {
             Task { await SecondSaveNudge.refresh(items: items) }
             #endif
         }
+        // Gone and unreachable are different problems: only one is fixed
+        // by trying again.
+        .alert(
+            sharedFailure?.title ?? "",
+            isPresented: Binding(get: { sharedFailure != nil }, set: { if !$0 { sharedFailure = nil } }),
+            presenting: sharedFailure
+        ) { failure in
+            if failure.reason == .missing {
+                Button("OK") {}
+            } else {
+                Button("Not now", role: .cancel) {}
+                Button("Retry") { openShared(failure.token) }
+            }
+        } message: { failure in
+            Text(failure.message)
+        }
         .sheet(item: $followUp) { PlanFollowUpSheet(items: $0.items) }
         .sheet(item: $finishedPass) { FinishedPassSheet(items: $0.items) }
     }
@@ -456,7 +503,10 @@ struct ContentView: View {
             .first
         guard presenting == nil else { return }
         let over = items.filter(\.planIsOver).sorted { ($0.planOn ?? "") < ($1.planOn ?? "") }
+        // Put off today ("later"): not again until tomorrow, however
+        // often the list syncs meanwhile.
         if !over.isEmpty {
+            guard PlanFollowUp.due else { return }
             followUp = PlanFollowUp(items: over)
             return
         }
@@ -642,6 +692,17 @@ struct ContentView: View {
         if tab != target { withAnimation(.snappy) { tab = target } }
     }
 
+    /// About three seconds on screen, and said aloud. A newer one replaces
+    /// it, and gets its own three seconds.
+    private func showBanner(_ message: String) {
+        banner = message
+        AccessibilityNotification.Announcement(message).post()
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            if banner == message { banner = nil }
+        }
+    }
+
     private func announceUndo(_ message: String) {
         UIAccessibility.post(notification: .announcement, argument: message)
     }
@@ -687,15 +748,30 @@ struct ContentView: View {
         }
     }
 
+    private func openOwnLink(_ url: URL) {
+        guard url.scheme == "canwego" else { return }
+        if url.host() == "add" {
+            CaptureGate.pendingOpen = true
+            takeVisualHandoff()
+        } else if url.host() == "item", let id = UUID(uuidString: url.lastPathComponent) {
+            openItem(id)
+        }
+    }
+
     private func openShared(_ token: String) {
         ShareGate.pendingToken = nil
         Task {
-            guard let card = try? await SaveLink.card(token: token) else {
-                sharedMissing = true
-                return
+            do {
+                guard let card = try await SaveLink.card(token: token) else {
+                    sharedFailure = SharedFailure(token: token, reason: .missing)
+                    return
+                }
+                CaptureGate.pendingCard = card
+                takeVisualHandoff()
+            } catch {
+                let offline = error is URLError && (OfflineDrafts.isOffline(error) || !syncStatus.online)
+                sharedFailure = SharedFailure(token: token, reason: offline ? .offline : .failed)
             }
-            CaptureGate.pendingCard = card
-            takeVisualHandoff()
         }
     }
 
@@ -835,6 +911,35 @@ private struct UndoButton: View {
 #Preview {
     ContentView()
         .modelContainer(for: Item.self, inMemory: true)
+}
+
+extension Notification.Name {
+    /// A short message for the bottom of the screen; object is the String.
+    /// Posted from anywhere, shown by `ContentView` like an undo toast.
+    static let cwgBanner = Notification.Name("cwgBanner")
+}
+
+/// A save link that didn't open, and what to say about it.
+private struct SharedFailure {
+    enum Reason { case missing, offline, failed }
+    let token: String
+    let reason: Reason
+
+    var title: String {
+        switch reason {
+        case .missing: "This save isn\u{2019}t here"
+        case .offline: "You\u{2019}re offline"
+        case .failed: "Couldn\u{2019}t open this save"
+        }
+    }
+
+    var message: String {
+        switch reason {
+        case .missing: "It may have been deleted, or the link is incomplete. Ask whoever sent it to share it again."
+        case .offline: "Try again when you\u{2019}re back."
+        case .failed: "Something went wrong on our side. Try again in a moment."
+        }
+    }
 }
 
 /// A parked save the Plus drawer is asking about, by inbox file.
