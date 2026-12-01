@@ -142,7 +142,11 @@ struct ItemDetailView: View {
                         share: share,
                         makingLink: makingLink,
                         went: confirmWent,
-                        putBack: putBack
+                        putBack: putBack,
+                        wentAgain: {
+                            Haptics.success()
+                            withAnimation(.snappy) { item.wentAgain() }
+                        }
                     )
                     .environment(\.floatingRowTrailing, rowBesideBarColumn ? 0 : nil)
                 }
@@ -642,6 +646,10 @@ struct ItemDetailView: View {
             metaRow("map", areaLine)
             metaRow("banknote", item.price)
             whoRow
+        }
+
+        if item.inRotation {
+            RotationSection(item: item)
         }
 
         PlanOrRemind(item: item)

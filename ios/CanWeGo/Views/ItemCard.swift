@@ -173,6 +173,12 @@ struct ItemCard: View {
                     // Big type wraps rather than clips: a truncated title is
                     // a missing title to someone reading at that size.
                     .lineLimit(typeSize.isAccessibilitySize ? nil : (oneLineTitle ? 1 : 2))
+                if compact, item.inRotation {
+                    Image(systemName: "arrow.trianglehead.2.clockwise")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(AppBackground.secondaryInk)
+                        .accessibilityLabel("In rotation")
+                }
                 // With a thumbnail bleeding in from the right, the countdown
                 // moves down beside the subtitle so titles keep their room.
                 if !stackedTimeLabel, let label = slotLabel {
@@ -650,6 +656,14 @@ struct ItemCardRow: View {
                     UndoBin.shared.stashDone(item)
                 }
             }
+            if item.isPlace, item.isDone {
+                if item.inRotation {
+                    Button("We went again") { item.wentAgain() }
+                    Button("Take out of rotation") { item.takeOutOfRotation() }
+                } else {
+                    Button("Keep it in rotation") { item.keepInRotation() }
+                }
+            }
             if canPlan {
                 Button(item.upcomingPlan == nil ? "Plan a day" : "Change plan") { planning = true }
             }
@@ -712,6 +726,29 @@ struct ItemCardRow: View {
                     UndoBin.shared.stashDone(item)
                 } label: {
                     Label(Voice.didGoBang, systemImage: "checkmark")
+                }
+            }
+            if item.isPlace, item.isDone {
+                if item.inRotation {
+                    Button {
+                        Haptics.success()
+                        item.wentAgain()
+                    } label: {
+                        Label("We went again", systemImage: "checkmark")
+                    }
+                    Button {
+                        Haptics.tap()
+                        item.takeOutOfRotation()
+                    } label: {
+                        Label("Take out of rotation", systemImage: "minus.circle")
+                    }
+                } else {
+                    Button {
+                        Haptics.success()
+                        item.keepInRotation()
+                    } label: {
+                        Label("Keep it in rotation", systemImage: "arrow.trianglehead.2.clockwise")
+                    }
                 }
             }
             if canPlan {

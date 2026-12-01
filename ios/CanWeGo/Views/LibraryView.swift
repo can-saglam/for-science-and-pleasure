@@ -441,6 +441,17 @@ struct LibraryView: View {
             + list.filter { $0.upcomingPlan == nil }
     }
 
+    // MARK: - Ours
+
+    /// Places in rotation, longest since the last visit first. The shelf
+    /// sits above the chips, so it doesn't narrow with them.
+    private var ours: [Item] {
+        guard kind == Item.Kind.place else { return [] }
+        return library
+            .filter(\.inRotation)
+            .sorted { ($0.wentOn ?? "") != ($1.wentOn ?? "") ? ($0.wentOn ?? "") < ($1.wentOn ?? "") : newerFirst($0, $1) }
+    }
+
     // MARK: - The journal (the old We Did Go, folded in)
 
     private var been: [Item] {
@@ -1089,6 +1100,17 @@ struct LibraryView: View {
     /// the journal.
     @ViewBuilder
     private var browseRows: some View {
+        if !ours.isEmpty {
+            OursShelf(places: ours) { selected = $0 }
+                .padding(.top, 6)
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(.init(top: 0, leading: 0, bottom: 14, trailing: 0))
+            SectionHeader(title: "To try", count: base.count)
+                .frame(minHeight: 44)
+                .cardListRow()
+        }
+
         if showsChipRow {
             // Not cardListRow(): its insets would win over these, and
             // the row above and below the chips wants to be tighter.
