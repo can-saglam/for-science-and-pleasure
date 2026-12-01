@@ -426,12 +426,6 @@ struct GroupSection: View {
         Group {
             if let note = ui.note {
                 Text(note).foregroundStyle(AppBackground.warning)
-            } else if let card = group.card?.forScreenshots, card.members.count == 1 {
-                Text("Invite someone to share your list. You both see and edit everything.")
-            } else if let card = group.card?.forScreenshots, card.isFull, !card.needsPlusToGrow {
-                Text("Everyone here shares one list. A list holds up to four people.")
-            } else {
-                Text("Everyone here shares one list. Anyone can invite. You can leave, but you can\u{2019}t remove anyone.")
             }
         }
         .font(.footnote)

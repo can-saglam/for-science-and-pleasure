@@ -268,7 +268,7 @@ struct PlusPage: View {
                 warning(problem)
             } else {
                 note(yours
-                    ? "Billed through your Apple Account. You can also change or cancel it in the App Store: tap your photo, then Subscriptions."
+                    ? "Billed through your Apple Account."
                     : "Paid for Plus before on this Apple ID? Restore it here.")
             }
         }

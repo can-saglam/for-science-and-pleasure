@@ -1226,7 +1226,7 @@ struct LibraryView: View {
                         ? (base.count > Self.openNowLookups
                             ? "Out of the \(Self.openNowLookups) places nearest you."
                             : "None of your saved places are open right now.")
-                        : "Try a different word, or clear the filters."),
+                        : ""),
                     glyph: category != nil ? emptyGlyph : nil
                 ) {
                     if filtered {

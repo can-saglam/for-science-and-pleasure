@@ -93,13 +93,6 @@ struct JoinSheet: View {
 
     private var field: some View {
         VStack(spacing: 12) {
-            Text("Tap the invite link they sent you, or type their code here. Anyone on the list can send one from Invite in their Settings.")
-                .font(.subheadline)
-                .foregroundStyle(AppBackground.secondaryInk)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.bottom, 4)
-
             InviteCodeField(code: $draft) { Task { await lookup() } }
                 .focused($focused)
 

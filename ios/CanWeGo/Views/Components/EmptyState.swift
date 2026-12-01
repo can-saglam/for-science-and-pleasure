@@ -32,10 +32,13 @@ struct EmptyState<Actions: View>: View {
                     .font(.displayBold(.card))
                     .foregroundStyle(AppBackground.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text(message)
-                    .font(.subheadline)
-                    .foregroundStyle(AppBackground.secondaryInk)
-                    .fixedSize(horizontal: false, vertical: true)
+                // No line under the title when there's nothing to add.
+                if !message.isEmpty {
+                    Text(message)
+                        .font(.subheadline)
+                        .foregroundStyle(AppBackground.secondaryInk)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .multilineTextAlignment(.leading)
             actions()

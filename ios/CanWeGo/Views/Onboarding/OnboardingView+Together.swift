@@ -13,7 +13,6 @@ extension OnboardingView {
     var togetherPage: some View {
         VStack(alignment: .leading, spacing: 18) {
             headline("Who\u{2019}s it for?")
-            lede("You can change this any time in Settings.")
 
             choiceTile("person.fill", "Just me",
                        "A list of your own.",
