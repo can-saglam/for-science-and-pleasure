@@ -72,9 +72,12 @@ final class Item {
     /// The day it was marked done (`yyyy-MM-dd`, home calendar);
     /// nil before it was, and for saves done before the column (0045).
     var wentOn: String?
-    /// A place you've been to: `rotation` (ours, we'd go again) or `once`
-    /// (once was enough). Nil until asked, and always for events.
+    /// A place: `rotation` (on the shelf, one we keep going back to) or
+    /// `once` (been, once was enough). Nil until asked, and always for events.
     var keep: String?
+    /// The day it went on the shelf (`yyyy-MM-dd`, home calendar), for the
+    /// shelf's order. Nil off the shelf, and for places kept before 0058.
+    var keptOn: String?
     /// The event's separate performances as its page listed them, as the
     /// JSON array the server keeps (`items.showings`). Read through
     /// `showings`; written only from a parse.
@@ -127,8 +130,12 @@ struct Showing: Codable, Hashable, Identifiable, Sendable {
 }
 
 extension Item {
-    /// A place you've been, liked and kept: a bookmark, not a tally.
+    /// A place kept on the shelf, been or not yet: a bookmark, not a tally.
     var inRotation: Bool { kind == Kind.place && keep == Keep.rotation && !isTrashed }
+
+    /// When it went on the shelf, for its order: the day it was kept, else
+    /// (kept before that was recorded) the day you went.
+    var shelfDay: String { keptOn ?? wentOn ?? "" }
 }
 
 extension Item {

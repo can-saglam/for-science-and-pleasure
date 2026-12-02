@@ -564,7 +564,7 @@ struct MeltLayers: View {
 /// The "just saved" moment, played once per `trigger`: a beat for the list
 /// to bring the card into view, then the card lifts and settles back, with
 /// a soft knock as it comes down. Under Reduce Motion, only the knock.
-private struct LandingLift: ViewModifier {
+struct LandingLift: ViewModifier {
     var trigger: Int
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -656,7 +656,8 @@ struct ItemCardRow: View {
                     UndoBin.shared.stashDone(item)
                 }
             }
-            if item.isPlace, item.isDone {
+            // Been or not: the shelf is a bookmark.
+            if item.isPlace {
                 if item.inRotation {
                     Button("Take out of rotation") { item.takeOutOfRotation() }
                 } else {
@@ -727,7 +728,7 @@ struct ItemCardRow: View {
                     Label(Voice.didGoBang, systemImage: "checkmark")
                 }
             }
-            if item.isPlace, item.isDone {
+            if item.isPlace {
                 if item.inRotation {
                     Button {
                         Haptics.tap()

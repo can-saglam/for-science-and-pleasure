@@ -57,7 +57,7 @@ public enum RowMerge {
     public static let edited: Set<String> = [
         "kind", "status", "title", "summary", "venue", "area", "address", "category", "price", "url",
         "image_url", "starts_on", "ends_on", "reminder_offset_days", "reminder_anchor", "remind_at",
-        "remind_time", "plan_on", "plan_time", "went_on", "keep", "notes", "color", "source", "lat", "lng",
+        "remind_time", "plan_on", "plan_time", "went_on", "keep", "kept_on", "notes", "color", "source", "lat", "lng",
         "place_id", "showings", "deleted_at",
     ]
 

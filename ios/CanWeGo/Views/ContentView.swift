@@ -386,7 +386,7 @@ struct ContentView: View {
                     }
                 }
                 if let done = undoBin.done {
-                    undoToast(Voice.didGoTo(done.title), again: done.askAgain && items.first(where: { $0.id == done.id })?.keep == nil ? {
+                    undoToast(Voice.didGoTo(done.title), keep: done.askAgain && items.first(where: { $0.id == done.id })?.keep == nil ? {
                         undoBin.keepDone(in: context)
                     } : nil) {
                         undoBin.undoDone(in: context)
@@ -800,18 +800,18 @@ struct ContentView: View {
 
     /// One glass capsule per undoable act, stacked when both are live.
     private func undoToast(
-        _ message: String, again: (() -> Void)? = nil, undo: @escaping () -> Void
+        _ message: String, keep: (() -> Void)? = nil, undo: @escaping () -> Void
     ) -> some View {
         HStack(spacing: 14) {
             Text(message)
                 .font(.subheadline)
                 .lineLimit(2)
-            if let again {
+            if let keep {
                 Button {
                     Haptics.success()
-                    again()
+                    keep()
                 } label: {
-                    Label("Again", systemImage: "arrow.trianglehead.2.clockwise")
+                    Label("Keep", systemImage: "arrow.trianglehead.2.clockwise")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(AppBackground.onProminent)
                         .padding(.horizontal, 4)

@@ -270,10 +270,14 @@ struct PlanFollowUpSheet: View {
             context.saveOrReport()
             UndoBin.shared.stashDone(item)
         } else if item.keep != nil {
-            // Already answered Again?: it just loses the plan.
+            // Already answered Again?, or kept before anyone went: no
+            // question. A first visit still counts as been.
+            let first = !item.isDone
+            if first { item.markDone() }
             item.clearPlan()
             item.updatedAt = .now
             context.saveOrReport()
+            if first { UndoBin.shared.stashDone(item) }
         } else {
             withAnimation(.snappy) { askingRotation = true }
             return

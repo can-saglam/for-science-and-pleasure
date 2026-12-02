@@ -25,6 +25,7 @@ struct ItemSnapshot {
     var plannedBy: UUID?
     var wentOn: String?
     var keep: String?
+    var keptOn: String?
     var price: String?
     var category: String?
     var notes: String?
@@ -52,7 +53,7 @@ extension Item {
             reminderOffsetDays: reminderOffsetDays, reminderAnchor: reminderAnchor,
             remindAt: remindAt, remindTime: remindTime,
             planOn: planOn, planTime: planTime, plannedBy: plannedBy, wentOn: wentOn,
-            keep: keep, price: price,
+            keep: keep, keptOn: keptOn, price: price,
             category: category, notes: notes, status: status,
             colorHex: colorHex, lat: lat, lng: lng, placeId: placeId, showingsJSON: showingsJSON,
             addedByEmail: addedByEmail, source: source, groupId: groupId, createdBy: createdBy,
@@ -81,6 +82,7 @@ extension Item {
         planTime = s.planTime
         plannedBy = s.plannedBy
         keep = s.keep
+        keptOn = s.keptOn
         wentOn = s.wentOn
         price = s.price
         category = s.category
@@ -116,7 +118,9 @@ final class UndoBin {
 
     /// The item just marked done. Unlike a delete it still exists, so the
     /// id is enough to take it back.
-    private(set) var done: (id: UUID, title: String, askAgain: Bool)?
+    /// `shelf` is where it stood before, so Undo puts it back there and
+    /// not on the shelf the undo bar's Keep just put it on.
+    private(set) var done: (id: UUID, title: String, askAgain: Bool, shelf: (keep: String?, on: String?))?
 
     /// A place just marked done from its page: the Again? sheet asks
     /// about it once the page has gone.
@@ -186,7 +190,7 @@ final class UndoBin {
     }
 
     func stashDone(_ item: Item) {
-        done = (item.id, item.title, item.isPlace && item.keep == nil)
+        done = (item.id, item.title, item.isPlace && item.keep == nil, (item.keep, item.keptOn))
         doneExpiry?.cancel()
         doneExpiry = Task { @MainActor in
             try? await Task.sleep(for: .seconds(Self.window))
@@ -237,18 +241,20 @@ final class UndoBin {
         return try? context.fetch(fetch).first
     }
 
-    /// The undo bar's Again: a swipe has no room for the whole question,
+    /// The undo bar's Keep: a swipe has no room for the whole question,
     /// so one tap keeps it. Undo still takes the whole visit back.
     func keepDone(in context: ModelContext) {
         guard let done, let item = Self.fetch(done.id, in: context) else { return }
         item.keepInRotation()
-        self.done = (done.id, done.title, false)
+        self.done = (done.id, done.title, false, done.shelf)
     }
 
     func undoDone(in context: ModelContext) {
         guard let done else { return }
         let id = done.id
         guard let item = Self.fetch(id, in: context) else { return }
+        item.keep = done.shelf.keep
+        item.keptOn = done.shelf.on
         item.putBack()
         land(item.id)
         doneExpiry?.cancel()

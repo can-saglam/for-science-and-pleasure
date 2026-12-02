@@ -46,28 +46,35 @@ extension Item {
     func putBack() {
         status = Item.Status.saved
         wentOn = nil
-        keep = nil
+        // Once was enough was about the visit; the shelf is a bookmark and
+        // stays.
+        if keep == Item.Keep.once { keep = nil }
         if let planOn, planOn < DayString.today() { clearPlan() }
         updatedAt = .now
         stampAuthor()
         modelContext?.saveOrReport()
     }
 
-    /// Again? — yes.
+    /// Onto the shelf: Again? — yes, or a bookmark before you've been.
+    /// It lands there, so the eye follows it up.
     func keepInRotation() {
         keep = Item.Keep.rotation
+        keptOn = DayString.today()
         touchAndSave()
+        UndoBin.shared.land(id)
     }
 
     /// Again? — no.
     func onceWasEnough() {
         keep = Item.Keep.once
+        keptOn = nil
         touchAndSave()
     }
 
-    /// Off the shelf, back to an ordinary place you've been.
+    /// Off the shelf: back to To try, or the Archive if you've been.
     func takeOutOfRotation() {
         keep = nil
+        keptOn = nil
         touchAndSave()
     }
 

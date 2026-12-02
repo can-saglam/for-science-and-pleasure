@@ -168,7 +168,7 @@ struct MapPinsView: View {
                                 .alignmentGuide(.bottom) { $0[.top] + 6 }
                                 .allowsHitTesting(false)
                         }
-                        .accessibilityLabel(pin.item.title)
+                        .accessibilityLabel(pin.item.inRotation ? "\(pin.item.title), in rotation" : pin.item.title)
                         .accessibilityHint("Opens the details")
                     }
                 } else {
@@ -363,8 +363,25 @@ struct MapPinsView: View {
     /// one — the saved thing looking back at you from the map — otherwise
     /// the accent-colored dot with the kind icon. The accent ring inside
     /// the white one keeps each pin's color present even on photo pins.
-    @ViewBuilder
     private func pinFace(_ item: Item) -> some View {
+        pinBody(item)
+            // On the shelf: a small rotation badge on the pin's shoulder,
+            // so the places you keep going back to stand out.
+            .overlay(alignment: .topTrailing) {
+                if item.inRotation {
+                    Image(systemName: "arrow.trianglehead.2.clockwise")
+                        .font(.system(size: 8, weight: .heavy))
+                        .foregroundStyle(AppBackground.onProminent)
+                        .frame(width: 16, height: 16)
+                        .background(AppBackground.accent, in: .circle)
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 1.5))
+                        .offset(x: 4, y: -4)
+                }
+            }
+    }
+
+    @ViewBuilder
+    private func pinBody(_ item: Item) -> some View {
         if let url = item.imageUrl.flatMap(URL.init(string:)) {
             CachedImage(url: url) { phase in
                 if case .success(let image) = phase {

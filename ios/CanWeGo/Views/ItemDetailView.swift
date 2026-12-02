@@ -222,6 +222,23 @@ struct ItemDetailView: View {
                                 Label("Edit", systemImage: "pencil")
                             }
                             Divider()
+                            if item.isPlace {
+                                if item.inRotation {
+                                    Button {
+                                        Haptics.tap()
+                                        item.takeOutOfRotation()
+                                    } label: {
+                                        Label("Take out of rotation", systemImage: "minus.circle")
+                                    }
+                                } else {
+                                    Button {
+                                        Haptics.success()
+                                        item.keepInRotation()
+                                    } label: {
+                                        Label("Keep it in rotation", systemImage: "arrow.trianglehead.2.clockwise")
+                                    }
+                                }
+                            }
                             ShareMenuItems(item: item)
                             if let address = copyableAddress {
                                 Button {

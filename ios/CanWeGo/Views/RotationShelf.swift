@@ -9,25 +9,64 @@ struct RotationShelf: View {
     let showAll: () -> Void
 
     static let shown = 10
+    /// The shelf's row in the list, for scrolling a landing into view.
+    static let row = "rotation-shelf"
+
+    @State private var undoBin = UndoBin.shared
+
+    private var full: Bool { places.count > Self.shown }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             // In line with the cards; the header adds its own 4.
             SectionHeader(title: "In rotation", count: places.count)
-                .padding(.horizontal, 20)
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 10) {
-                    ForEach(places.prefix(Self.shown)) { item in
-                        RotationTile(item: item) { open(item) }
-                    }
-                    if places.count > Self.shown {
-                        AllTile(count: places.count, action: showAll)
+                // On the header's line, not beside it, so the shelf doesn't
+                // move when it fills up; the tap area reaches past the text.
+                .overlay(alignment: .bottomTrailing) {
+                    if full {
+                        Button {
+                            Haptics.tap()
+                            showAll()
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text("All")
+                                Image(systemName: "chevron.right").imageScale(.small)
+                            }
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(AppBackground.secondaryInk)
+                            .padding(14)
+                            .contentShape(.rect)
+                            .padding(-14)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("All \(places.count) in rotation")
                     }
                 }
                 .padding(.horizontal, 20)
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 10) {
+                        ForEach(places.prefix(Self.shown)) { item in
+                            RotationTile(item: item, landed: undoBin.landed == item.id) { open(item) }
+                                .id(item.id)
+                        }
+                        if full {
+                            AllTile(count: places.count, action: showAll)
+                        }
+                    }
+                }
+                // Margins, not padding: scrolling to a tile then stops
+                // in line with the cards, not at the screen's edge.
+                .contentMargins(.horizontal, 20, for: .scrollContent)
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+                // Just kept: newest first, so it's the first tile. Bring
+                // the shelf back to its start to show it arrive.
+                .onChange(of: undoBin.landed) { _, id in
+                    guard let id, places.prefix(Self.shown).contains(where: { $0.id == id }) else { return }
+                    withAnimation(.snappy) { proxy.scrollTo(id, anchor: .leading) }
+                }
             }
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
         }
     }
 }
@@ -40,10 +79,12 @@ private enum TileSize {
 
 private struct RotationTile: View {
     let item: Item
+    var landed = false
     let open: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var planning = false
+    @State private var landings = 0
 
     private var width: CGFloat { TileSize.width(typeSize) }
 
@@ -58,6 +99,11 @@ private struct RotationTile: View {
                 photo
                     .frame(width: width, height: TileSize.photo)
                     .clipped()
+                    .overlay(alignment: .topLeading) {
+                        if let plan = item.planPillText {
+                            PlanTag(text: plan).padding(7)
+                        }
+                    }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(item.title)
                         .font(.display(.small))
@@ -86,6 +132,9 @@ private struct RotationTile: View {
             .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
         }
         .buttonStyle(.plain)
+        .modifier(LandingLift(trigger: landings))
+        .onAppear { if landed && landings == 0 { landings += 1 } }
+        .onChange(of: landed) { _, now in if now { landings += 1 } }
         .contentShape(.contextMenuPreview, .rect(cornerRadius: Radius.card, style: .continuous))
         .contextMenu {
             if item.canPlan || item.upcomingPlan != nil {
@@ -124,6 +173,26 @@ private struct RotationTile: View {
         } else {
             item.accentColor.opacity(0.5)
         }
+    }
+}
+
+/// A tile's planned day, on its photo: as the cards' pill reads over a
+/// picture, dark and solid.
+private struct PlanTag: View {
+    let text: String
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Image(systemName: "calendar").imageScale(.small)
+            Text(text).lineLimit(1)
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(.white)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .background(.black.opacity(0.6), in: .capsule)
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .fixedSize()
     }
 }
 

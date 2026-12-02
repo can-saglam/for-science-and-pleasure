@@ -506,6 +506,7 @@ enum SupabaseSync {
         var planned_by: UUID?
         var went_on: String?
         var keep: String?
+        var kept_on: String?
         var notes: String?
         var color: String?
         var source: String?
@@ -556,6 +557,7 @@ enum SupabaseSync {
             try c.encode(planned_by, forKey: .planned_by)
             try c.encode(went_on, forKey: .went_on)
             try c.encode(keep, forKey: .keep)
+            try c.encode(kept_on, forKey: .kept_on)
             try c.encode(notes, forKey: .notes)
             try c.encode(color, forKey: .color)
             // `source` is NOT NULL on the server; rows from before the
@@ -924,6 +926,7 @@ enum SupabaseSync {
             planned_by: item.plannedBy,
             went_on: item.wentOn,
             keep: item.keep,
+            kept_on: item.keptOn,
             notes: item.notes,
             color: item.colorHex,
             source: item.source,
@@ -1183,6 +1186,7 @@ enum SupabaseSync {
         item.plannedBy = row.planned_by
         item.wentOn = row.went_on
         item.keep = row.keep
+        item.keptOn = row.kept_on
         item.notes = row.notes
         item.colorHex = row.color
         item.source = row.source

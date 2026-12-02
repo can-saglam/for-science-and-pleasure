@@ -112,8 +112,14 @@ struct LibraryView: View {
         ProcessInfo.processInfo.environment["CWG_EMPTY"] != nil ? [] : items
     }
 
+    /// The shelf's places live on the shelf, not again in the list below.
     private var base: [Item] {
-        library.filter { $0.kind == kind && !$0.isTrashed && !$0.isDone && !$0.isMissed }
+        library.filter { $0.kind == kind && !$0.isTrashed && !$0.isDone && !$0.isMissed && !$0.inRotation }
+    }
+
+    /// What the chips filter: the list and, on Places, the shelf above it.
+    private var filterable: [Item] {
+        base + library.filter { $0.kind == kind && $0.inRotation }
     }
 
     /// One chip/search filter shared by the active list and the journal.
@@ -210,7 +216,7 @@ struct LibraryView: View {
     // of them) shuffling on every app open. Alphabetical tie-break pins them.
     private var categories: [String] {
         var counts: [String: Int] = [:]
-        for item in base {
+        for item in filterable {
             if let c = item.category?.trimmingCharacters(in: .whitespaces), !c.isEmpty {
                 counts[c, default: 0] += 1
             }
@@ -229,7 +235,7 @@ struct LibraryView: View {
     private var areas: [String] {
         guard kind == Item.Kind.place else { return [] }
         var counts: [String: (label: String, n: Int)] = [:]
-        for item in base {
+        for item in filterable {
             guard let label = item.area?.trimmingCharacters(in: .whitespaces),
                   !label.isEmpty else { continue }
             let key = label.lowercased()
@@ -262,11 +268,11 @@ struct LibraryView: View {
     /// hours for Open now. Either stays while it's on, so it can be undone.
     private var showsNearMe: Bool {
         kind == Item.Kind.place && LocationStore.shared.location != nil
-            && (nearMe || base.contains { $0.coordinate != nil })
+            && (nearMe || filterable.contains { $0.coordinate != nil })
     }
 
     private var showsOpenNow: Bool {
-        kind == Item.Kind.place && (openNow || (base.count > Self.shortList && base.contains(where: \.showsHours)))
+        kind == Item.Kind.place && (openNow || (filterable.count > Self.shortList && filterable.contains(where: \.showsHours)))
     }
 
     /// Up to this many saves in a tab, the list is too short to filter and
@@ -323,7 +329,7 @@ struct LibraryView: View {
     private static let openNowLookups = 10
 
     private func checkOpenNow() async {
-        let unknown = Self.nearestFirst(Self.ordered(base, kind: kind))
+        let unknown = Self.nearestFirst(Self.ordered(filterable, kind: kind))
             .filter(\.showsHours)
             .prefix(Self.openNowLookups)
             .filter { HoursClient.cached($0) == nil }
@@ -448,19 +454,21 @@ struct LibraryView: View {
     // MARK: - In rotation
 
     /// Places kept in rotation that the chips let through, the latest
-    /// kept first.
+    /// kept first (on the same day, the one touched last: just kept).
+    /// Near me puts the closest first instead, as below.
     private var inRotation: [Item] {
         guard kind == Item.Kind.place else { return [] }
-        return library
+        let kept = library
             .filter { $0.inRotation && matches($0) }
-            .sorted { ($0.wentOn ?? "") != ($1.wentOn ?? "") ? ($0.wentOn ?? "") > ($1.wentOn ?? "") : newerFirst($0, $1) }
+            .sorted { $0.shelfDay != $1.shelfDay ? $0.shelfDay > $1.shelfDay : $0.updatedAt > $1.updatedAt }
+        return nearMe ? Self.nearestFirst(kept) : kept
     }
 
     // MARK: - The journal (the old We Did Go, folded in)
 
     private var been: [Item] {
         library
-            .filter { $0.kind == kind && !$0.isTrashed && $0.isDone && matches($0) }
+            .filter { $0.kind == kind && !$0.isTrashed && $0.isDone && !$0.inRotation && matches($0) }
             .sorted { $0.wentDate != $1.wentDate ? $0.wentDate > $1.wentDate : newerFirst($0, $1) }
     }
 
@@ -495,7 +503,8 @@ struct LibraryView: View {
     /// undated things — nothing not-yet-open, nothing gone. The footer
     /// pill on the map lets the not-yet-open ones in.
     private var mapItems: [Item] {
-        guard kind == Item.Kind.event else { return visible }
+        // Places pin the shelf too: it's no longer in the list.
+        guard kind == Item.Kind.event else { return visible + inRotation }
         return visible.filter {
             switch $0.timeBucket {
             case .now, .lastChance, .undated: true
@@ -977,13 +986,20 @@ struct LibraryView: View {
                 // its own lift (ItemCardRow) says "here". A beat's delay lets
                 // the row exist before the scroll asks for it.
                 .onChange(of: undoBin.landed) { _, id in
-                    guard let id, !mode.showMap,
-                          (visible + been).contains(where: { $0.id == id })
-                    else { return }
+                    guard let id, !mode.showMap else { return }
+                    // Kept: the shelf comes into view and the tile lifts there.
+                    let target: AnyHashable
+                    if inRotation.contains(where: { $0.id == id }) {
+                        target = RotationShelf.row
+                    } else if (visible + been).contains(where: { $0.id == id }) {
+                        target = id
+                    } else {
+                        return
+                    }
                     Task { @MainActor in
                         try? await Task.sleep(for: .seconds(0.3))
                         guard undoBin.landed == id else { return }
-                        withAnimation(.snappy) { proxy.scrollTo(id, anchor: .center) }
+                        withAnimation(.snappy) { proxy.scrollTo(target, anchor: .center) }
                     }
                 }
         }
@@ -1139,12 +1155,15 @@ struct LibraryView: View {
         // Under the chips, so a filter narrows the shelf as well.
         if !inRotation.isEmpty {
             RotationShelf(places: inRotation, open: { selected = $0 }, showAll: { showingRotation = true })
+                .id(RotationShelf.row)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
                 .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
-            SectionHeader(title: "To try", count: visible.count)
-                .frame(minHeight: 44)
-                .cardListRow()
+            if !visible.isEmpty {
+                SectionHeader(title: "To try", count: visible.count)
+                    .frame(minHeight: 44)
+                    .cardListRow()
+            }
         }
 
         if kind == Item.Kind.event {
@@ -1160,7 +1179,10 @@ struct LibraryView: View {
                 .cardListRow()
         }
 
-        if visible.isEmpty && !been.isEmpty && query.isEmpty && category == nil && area == nil && !openNow {
+        // With places on the shelf, the shelf is what's here: no empty state.
+        if !inRotation.isEmpty {
+            EmptyView()
+        } else if visible.isEmpty && !been.isEmpty && query.isEmpty && category == nil && area == nil && !openNow {
             EmptyState(
                 title: "Nothing coming up",
                 message: kind == Item.Kind.place
@@ -1173,7 +1195,9 @@ struct LibraryView: View {
             .cardListRow()
         }
 
-        if visible.isEmpty && been.isEmpty && missed.isEmpty && base.isEmpty && awaitingFirstPull {
+        if !inRotation.isEmpty {
+            EmptyView()
+        } else if visible.isEmpty && been.isEmpty && missed.isEmpty && base.isEmpty && awaitingFirstPull {
             EmptyState(
                 title: partnerFirstName.map { "\($0)\u{2019}s saves are on the way" } ?? "Your list is on the way",
                 message: "Give it a moment. Everything already saved lands here.",
