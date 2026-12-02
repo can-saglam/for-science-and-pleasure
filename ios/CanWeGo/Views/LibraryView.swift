@@ -1388,7 +1388,8 @@ struct LibraryView: View {
                 eventArchive
             }
         } else if !been.isEmpty {
-            SectionHeader(title: Voice.didGoSection, count: been.count)
+            // Named like Events' Archive, so both tabs end the same way.
+            SectionHeader(title: "Archive", count: been.count)
                 .frame(minHeight: 44)
                 .cardListRow()
             if query.isEmpty {
