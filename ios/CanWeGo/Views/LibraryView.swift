@@ -1105,7 +1105,7 @@ struct LibraryView: View {
                 .padding(.top, 6)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)
-                .listRowInsets(.init(top: 0, leading: 0, bottom: 14, trailing: 0))
+                .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
             SectionHeader(title: "To try", count: base.count)
                 .frame(minHeight: 44)
                 .cardListRow()

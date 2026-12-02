@@ -8,7 +8,9 @@ struct OursShelf: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            // In line with the cards; the header adds its own 4.
             SectionHeader(title: "Ours", count: places.count)
+                .padding(.horizontal, 20)
             ScrollView(.horizontal) {
                 LazyHStack(spacing: 10) {
                     ForEach(places) { item in

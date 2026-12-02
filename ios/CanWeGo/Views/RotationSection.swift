@@ -22,9 +22,11 @@ struct RotationSection: View {
             HStack(alignment: .top, spacing: 8) {
                 stat("\(log.count)", log.count == 1 ? "time" : "times")
                 if let since = item.sinceLastVisit {
-                    stat(since, "since last")
+                    // "Today since last" reads wrong; a day or two is just the last visit.
+                    stat(since, since == "Today" || since == "Yesterday" ? "last visit" : "since last")
                 }
-                if let first = log.last.flatMap({ DayString.text($0.on, .dateTime.month(.abbreviated).year(.twoDigits)) }) {
+                // One visit is its own first time.
+                if log.count > 1, let first = log.last.flatMap({ DayString.text($0.on, .dateTime.month(.abbreviated).year()) }) {
                     stat(first, "first time")
                 }
             }
