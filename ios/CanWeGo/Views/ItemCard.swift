@@ -658,7 +658,6 @@ struct ItemCardRow: View {
             }
             if item.isPlace, item.isDone {
                 if item.inRotation {
-                    Button("We went again") { item.wentAgain() }
                     Button("Take out of rotation") { item.takeOutOfRotation() }
                 } else {
                     Button("Keep it in rotation") { item.keepInRotation() }
@@ -730,12 +729,6 @@ struct ItemCardRow: View {
             }
             if item.isPlace, item.isDone {
                 if item.inRotation {
-                    Button {
-                        Haptics.success()
-                        item.wentAgain()
-                    } label: {
-                        Label("We went again", systemImage: "checkmark")
-                    }
                     Button {
                         Haptics.tap()
                         item.takeOutOfRotation()

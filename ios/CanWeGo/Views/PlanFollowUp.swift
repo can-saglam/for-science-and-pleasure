@@ -22,8 +22,8 @@ struct PlanFollowUp: Identifiable {
 
 /// The morning after a plan: did you make it? Any answer clears the plan,
 /// and that syncs, so the group is asked once. "We went" ("I went" alone) marks an event
-/// done; a place asks Again? first (one already in rotation just logs the
-/// visit, one that was once enough just loses the plan); "Not this
+/// done; a place asks Again? first (one already answered just loses the
+/// plan); "Not this
 /// time" offers another day while one is left. Swiping it away answers
 /// nothing: the plan stays, and it asks again another day.
 struct PlanFollowUpSheet: View {
@@ -269,10 +269,8 @@ struct PlanFollowUpSheet: View {
             item.clearPlan()
             context.saveOrReport()
             UndoBin.shared.stashDone(item)
-        } else if item.inRotation {
-            // One of ours again: another visit on the log.
-            item.wentAgain()
-        } else if item.keep == Item.Keep.once {
+        } else if item.keep != nil {
+            // Already answered Again?: it just loses the plan.
             item.clearPlan()
             item.updatedAt = .now
             context.saveOrReport()

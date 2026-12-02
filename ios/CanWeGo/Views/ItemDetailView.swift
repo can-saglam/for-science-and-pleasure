@@ -142,11 +142,7 @@ struct ItemDetailView: View {
                         share: share,
                         makingLink: makingLink,
                         went: confirmWent,
-                        putBack: putBack,
-                        wentAgain: {
-                            Haptics.success()
-                            withAnimation(.snappy) { item.wentAgain() }
-                        }
+                        putBack: putBack
                     )
                     .environment(\.floatingRowTrailing, rowBesideBarColumn ? 0 : nil)
                 }
@@ -642,14 +638,11 @@ struct ItemDetailView: View {
                 .font(.subheadline)
             }
             HoursRow(hours: hours, loading: hoursLoading)
+            metaRow("arrow.trianglehead.2.clockwise", item.inRotation ? "In rotation" : nil)
             metaRow("building.2", item.venue != item.title ? item.venue : nil)
             metaRow("map", areaLine)
             metaRow("banknote", item.price)
             whoRow
-        }
-
-        if item.inRotation {
-            RotationSection(item: item)
         }
 
         PlanOrRemind(item: item)

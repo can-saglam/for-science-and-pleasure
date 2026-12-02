@@ -506,7 +506,6 @@ enum SupabaseSync {
         var planned_by: UUID?
         var went_on: String?
         var keep: String?
-        var visits: VisitsColumn?
         var notes: String?
         var color: String?
         var source: String?
@@ -557,7 +556,6 @@ enum SupabaseSync {
             try c.encode(planned_by, forKey: .planned_by)
             try c.encode(went_on, forKey: .went_on)
             try c.encode(keep, forKey: .keep)
-            try c.encode(visits, forKey: .visits)
             try c.encode(notes, forKey: .notes)
             try c.encode(color, forKey: .color)
             // `source` is NOT NULL on the server; rows from before the
@@ -588,22 +586,6 @@ enum SupabaseSync {
 
         init(from decoder: Decoder) throws {
             list = (try? decoder.singleValueContainer().decode([Showing].self)) ?? []
-        }
-
-        func encode(to encoder: Encoder) throws {
-            var c = encoder.singleValueContainer()
-            try c.encode(list)
-        }
-    }
-
-    /// `items.visits`, read as leniently as showings.
-    private struct VisitsColumn: Codable {
-        let list: [Visit]
-
-        init(_ list: [Visit]) { self.list = list }
-
-        init(from decoder: Decoder) throws {
-            list = (try? decoder.singleValueContainer().decode([Visit].self)) ?? []
         }
 
         func encode(to encoder: Encoder) throws {
@@ -942,7 +924,6 @@ enum SupabaseSync {
             planned_by: item.plannedBy,
             went_on: item.wentOn,
             keep: item.keep,
-            visits: item.visitsJSON == nil ? nil : VisitsColumn(item.visits),
             notes: item.notes,
             color: item.colorHex,
             source: item.source,
@@ -1202,7 +1183,6 @@ enum SupabaseSync {
         item.plannedBy = row.planned_by
         item.wentOn = row.went_on
         item.keep = row.keep
-        item.visitsJSON = Visit.encode(row.visits?.list)
         item.notes = row.notes
         item.colorHex = row.color
         item.source = row.source

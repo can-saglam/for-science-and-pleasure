@@ -12,8 +12,6 @@ struct DetailActionCluster: View {
     var makingLink = false
     let went: () -> Void
     let putBack: () -> Void
-    /// A place in rotation: another visit, in place of Put back.
-    var wentAgain: (() -> Void)? = nil
 
     @Environment(\.openURL) private var openURL
 
@@ -39,9 +37,7 @@ struct DetailActionCluster: View {
             if item.isDone && !done {
                 shareButton
                 if let link { FloatingCircleButton("Open link", systemImage: "safari") { openURL(link) } }
-                if item.inRotation, let wentAgain {
-                    FloatingMainButton("We went again", systemImage: "checkmark", action: wentAgain)
-                } else if item.canPutBack {
+                if item.canPutBack {
                     FloatingMainButton("Put back", systemImage: "arrow.uturn.backward", action: putBack)
                 }
             } else {

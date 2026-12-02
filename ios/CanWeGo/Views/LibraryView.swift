@@ -47,6 +47,10 @@ struct LibraryView: View {
     @State private var openNow = false
     @State private var checkingHours = false
     @State private var selected: Item?
+    /// The shelf's All tile: every place in rotation as a list.
+    @State private var showingRotation = false
+    /// Picked in that list; opens once the list has gone.
+    @State private var openAfterRotation: Item?
     /// Shared across the Events and Places tabs: flipping to the map on one
     /// keeps the other on the map too, so browsing both by geography flows.
     private var mode: ViewMode { .shared }
@@ -441,15 +445,15 @@ struct LibraryView: View {
             + list.filter { $0.upcomingPlan == nil }
     }
 
-    // MARK: - Ours
+    // MARK: - In rotation
 
-    /// Places in rotation, longest since the last visit first. The shelf
-    /// sits above the chips, so it doesn't narrow with them.
-    private var ours: [Item] {
+    /// Places kept in rotation that the chips let through, the latest
+    /// kept first.
+    private var inRotation: [Item] {
         guard kind == Item.Kind.place else { return [] }
         return library
-            .filter(\.inRotation)
-            .sorted { ($0.wentOn ?? "") != ($1.wentOn ?? "") ? ($0.wentOn ?? "") < ($1.wentOn ?? "") : newerFirst($0, $1) }
+            .filter { $0.inRotation && matches($0) }
+            .sorted { ($0.wentOn ?? "") != ($1.wentOn ?? "") ? ($0.wentOn ?? "") > ($1.wentOn ?? "") : newerFirst($0, $1) }
     }
 
     // MARK: - The journal (the old We Did Go, folded in)
@@ -1094,23 +1098,23 @@ struct LibraryView: View {
         .contentMargins(.bottom, 24, for: .scrollContent)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
         .appBackground(kind == Item.Kind.place ? AppBackground.places : AppBackground.library)
+        .sheet(isPresented: $showingRotation, onDismiss: {
+            if let item = openAfterRotation {
+                openAfterRotation = nil
+                selected = item
+            }
+        }) {
+            RotationListSheet(places: inRotation) { item in
+                openAfterRotation = item
+                showingRotation = false
+            }
+        }
     }
 
     /// The page as browsed: chips, the tab's list, its empty states and
     /// the journal.
     @ViewBuilder
     private var browseRows: some View {
-        if !ours.isEmpty {
-            OursShelf(places: ours) { selected = $0 }
-                .padding(.top, 6)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
-            SectionHeader(title: "To try", count: base.count)
-                .frame(minHeight: 44)
-                .cardListRow()
-        }
-
         if showsChipRow {
             // Not cardListRow(): its insets would win over these, and
             // the row above and below the chips wants to be tighter.
@@ -1130,6 +1134,17 @@ struct LibraryView: View {
                     bottom: kind == Item.Kind.place ? 18 - ChipRow.reach : 0,
                     trailing: 0
                 ))
+        }
+
+        // Under the chips, so a filter narrows the shelf as well.
+        if !inRotation.isEmpty {
+            RotationShelf(places: inRotation, open: { selected = $0 }, showAll: { showingRotation = true })
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+                .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
+            SectionHeader(title: "To try", count: visible.count)
+                .frame(minHeight: 44)
+                .cardListRow()
         }
 
         if kind == Item.Kind.event {
