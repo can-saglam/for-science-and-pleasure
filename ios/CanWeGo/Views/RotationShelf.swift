@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The places you keep going back to, across the top of Places: a
 /// bookmark shelf, not a tally. Past `shown` it ends in a tile that opens
@@ -7,6 +8,12 @@ struct RotationShelf: View {
     let places: [Item]
     let open: (Item) -> Void
     let showAll: () -> Void
+    /// Moves a place to where another is, while one is dragged. Nil when
+    /// the order isn't the user's (sorted by distance).
+    var reorder: ((UUID, UUID) -> Void)?
+    /// Keeps a place dropped on the shelf from To Try, where it was let
+    /// go (before the place it landed on), or first.
+    var keep: ((UUID, UUID?) -> Void)?
 
     static let shown = 10
     /// The shelf's row in the list, for scrolling a landing into view.
@@ -17,6 +24,7 @@ struct RotationShelf: View {
     /// on Places, and someone who folds it wants it to stay out of the way.
     @AppStorage("rotationShelfOpen") private var isOpen = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var drag = ShelfDrag.shared
 
     private var full: Bool { places.count > Self.shown }
 
@@ -95,9 +103,18 @@ struct RotationShelf: View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 10) {
-                    ForEach(places.prefix(Self.shown)) { item in
+                    let shownPlaces = Array(places.prefix(Self.shown))
+                    ForEach(Array(shownPlaces.enumerated()), id: \.element.id) { index, item in
                         RotationTile(item: item, landed: undoBin.landed == item.id) { open(item) }
                             .id(item.id)
+                            .opacity(drag.id == item.id ? 0.4 : 1)
+                            .modifier(Reorderable(
+                                item: item,
+                                before: index > 0 ? shownPlaces[index - 1].id : nil,
+                                after: index + 1 < shownPlaces.count ? shownPlaces[index + 1].id : nil,
+                                reorder: reorder,
+                                keep: keep
+                            ))
                     }
                     if full {
                         AllTile(count: places.count, action: showAll)
@@ -109,6 +126,8 @@ struct RotationShelf: View {
             .contentMargins(.horizontal, 20, for: .scrollContent)
             .scrollIndicators(.hidden)
             .scrollClipDisabled()
+            // Let go past the tiles: a place from To Try goes in first.
+            .onDrop(of: [.text], delegate: ShelfDrop(target: nil, reorder: nil, keep: keep))
             // Just kept: newest first, so it's the first tile. Bring
             // the shelf back to its start to show it arrive.
             .onChange(of: undoBin.landed) { _, id in
@@ -119,9 +138,89 @@ struct RotationShelf: View {
     }
 }
 
+/// What's being dragged toward the shelf: a tile, or a place from To
+/// Try. Cleared when the drag ends, however it ends.
+@Observable
+final class ShelfDrag {
+    static let shared = ShelfDrag()
+    var id: UUID?
+
+    /// The drag's payload, which clears `id` when the system lets go of
+    /// it: dropped, cancelled, or let go anywhere.
+    func start(_ id: UUID) -> NSItemProvider {
+        self.id = id
+        let token = DragToken(object: id.uuidString as NSString)
+        token.onEnd = { [weak self] in
+            DispatchQueue.main.async { if self?.id == id { self?.id = nil } }
+        }
+        return token
+    }
+}
+
+private final class DragToken: NSItemProvider {
+    var onEnd: (() -> Void)?
+    deinit { onEnd?() }
+}
+
+/// Long press and drag to move a tile; the others make way as it passes.
+/// VoiceOver gets the same as two actions.
+private struct Reorderable: ViewModifier {
+    let item: Item
+    let before: UUID?
+    let after: UUID?
+    let reorder: ((UUID, UUID) -> Void)?
+    let keep: ((UUID, UUID?) -> Void)?
+
+    func body(content: Content) -> some View {
+        if let reorder {
+            content
+                .onDrag { ShelfDrag.shared.start(item.id) }
+                .onDrop(of: [.text], delegate: ShelfDrop(target: item.id, reorder: reorder, keep: keep))
+                .accessibilityActions {
+                    if let before {
+                        Button("Move earlier") { withAnimation(.snappy) { reorder(item.id, before) } }
+                    }
+                    if let after {
+                        Button("Move later") { withAnimation(.snappy) { reorder(item.id, after) } }
+                    }
+                }
+        } else {
+            content
+                .onDrop(of: [.text], delegate: ShelfDrop(target: item.id, reorder: nil, keep: keep))
+        }
+    }
+}
+
+/// A tile, or the shelf past them, as somewhere to drop. A tile being
+/// moved takes the place of the one it passes over; a place from To Try
+/// is kept where it's let go.
+private struct ShelfDrop: DropDelegate {
+    let target: UUID?
+    let reorder: ((UUID, UUID) -> Void)?
+    let keep: ((UUID, UUID?) -> Void)?
+
+    private var dragged: UUID? { ShelfDrag.shared.id }
+
+    func validateDrop(info: DropInfo) -> Bool { dragged != nil }
+
+    func dropEntered(info: DropInfo) {
+        guard let dragged, let target, dragged != target, let reorder else { return }
+        reorder(dragged, target)
+    }
+
+    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+
+    func performDrop(info: DropInfo) -> Bool {
+        guard let dragged else { return false }
+        keep?(dragged, target)
+        ShelfDrag.shared.id = nil
+        return true
+    }
+}
+
 /// The tile size, shared so the All tile lines up with the places.
 private enum TileSize {
-    static let height: CGFloat = 200
+    static let height: CGFloat = 164
     static func width(_ type: DynamicTypeSize) -> CGFloat { type.isAccessibilitySize ? 220 : 136 }
 }
 

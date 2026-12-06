@@ -49,6 +49,8 @@ struct LibraryView: View {
     @State private var selected: Item?
     /// The shelf's All tile: every place in rotation as a list.
     @State private var showingRotation = false
+    /// The shelf's order, as dragged: place ids, on this device.
+    @AppStorage("rotationOrder") private var rotationOrder = ""
     /// Picked in that list; opens once the list has gone.
     @State private var openAfterRotation: Item?
     /// Shared across the Events and Places tabs: flipping to the map on one
@@ -458,10 +460,53 @@ struct LibraryView: View {
     /// Near me puts the closest first instead, as below.
     private var inRotation: [Item] {
         guard kind == Item.Kind.place else { return [] }
-        let kept = library
-            .filter { $0.inRotation && matches($0) }
-            .sorted { $0.shelfDay != $1.shelfDay ? $0.shelfDay > $1.shelfDay : $0.updatedAt > $1.updatedAt }
+        let kept = rotationOrdered(library.filter { $0.inRotation && matches($0) })
         return nearMe ? Self.nearestFirst(kept) : kept
+    }
+
+    /// The order the user dragged them into; anything kept since goes
+    /// first, the latest kept first (on the same day, the one touched last).
+    private func rotationOrdered(_ places: [Item]) -> [Item] {
+        let rank = Dictionary(
+            rotationOrder.split(separator: ",").enumerated().map { (String($1), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        return places.sorted { a, b in
+            switch (rank[a.id.uuidString], rank[b.id.uuidString]) {
+            case let (x?, y?): return x < y
+            case (nil, _?): return true
+            case (_?, nil): return false
+            case (nil, nil):
+                return a.shelfDay != b.shelfDay ? a.shelfDay > b.shelfDay : a.updatedAt > b.updatedAt
+            }
+        }
+    }
+
+    /// Moves one place to where another is, across all of rotation, so a
+    /// move while a chip is on keeps the hidden places where they were.
+    private func moveInRotation(_ id: UUID, to target: UUID) {
+        var ids = rotationOrdered(library.filter(\.inRotation)).map(\.id)
+        guard id != target, let from = ids.firstIndex(of: id), let to = ids.firstIndex(of: target) else { return }
+        Haptics.tap()
+        withAnimation(.snappy) {
+            ids.remove(at: from)
+            ids.insert(id, at: to)
+            rotationOrder = ids.map(\.uuidString).joined(separator: ",")
+        }
+    }
+
+    /// A place dragged up from To Try: kept, and put where it was let go.
+    private func keepDropped(_ id: UUID, at target: UUID?) {
+        guard let item = library.first(where: { $0.id == id }), item.isPlace, !item.inRotation else { return }
+        Haptics.success()
+        withAnimation(.snappy) {
+            item.keepInRotation()
+            // In front of the place it was let go on.
+            guard let target else { return }
+            var ids = rotationOrdered(library.filter(\.inRotation)).map(\.id).filter { $0 != id }
+            ids.insert(id, at: ids.firstIndex(of: target) ?? 0)
+            rotationOrder = ids.map(\.uuidString).joined(separator: ",")
+        }
     }
 
     // MARK: - The journal (the old We Did Go, folded in)
@@ -1154,7 +1199,13 @@ struct LibraryView: View {
 
         // Under the chips, so a filter narrows the shelf as well.
         if !inRotation.isEmpty {
-            RotationShelf(places: inRotation, open: { selected = $0 }, showAll: { showingRotation = true })
+            RotationShelf(
+                places: inRotation,
+                open: { selected = $0 },
+                showAll: { showingRotation = true },
+                reorder: nearMe ? nil : { moveInRotation($0, to: $1) },
+                keep: { keepDropped($0, at: nearMe ? nil : $1) }
+            )
                 .id(RotationShelf.row)
                 .listRowBackground(Color.clear)
                 .listRowSeparator(.hidden)

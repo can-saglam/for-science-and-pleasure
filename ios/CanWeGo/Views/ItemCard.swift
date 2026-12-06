@@ -642,6 +642,8 @@ struct ItemCardRow: View {
         // claims the touch, springs the card, then gives up once the
         // gesture is a scroll — that fight is the jitter on a casual drag.
         .buttonStyle(.borderless)
+        // A place not kept yet can be dragged up onto the shelf.
+        .modifier(ShelfDraggable(item: item))
         .cardListRow()
         // The swipe gestures, spoken: VoiceOver's rotor gets the same three
         // actions a sighted thumb has.
@@ -814,5 +816,18 @@ struct ItemCardRow: View {
         Haptics.tap()
         UndoBin.shared.stash(item.snapshot)
         item.softDelete()
+    }
+}
+
+/// Lifts a To Try place so it can be dropped on the rotation shelf.
+private struct ShelfDraggable: ViewModifier {
+    let item: Item
+
+    func body(content: Content) -> some View {
+        if item.isPlace && !item.inRotation && !item.isTrashed {
+            content.onDrag { ShelfDrag.shared.start(item.id) }
+        } else {
+            content
+        }
     }
 }
