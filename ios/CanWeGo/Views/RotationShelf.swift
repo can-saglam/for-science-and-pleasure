@@ -156,7 +156,7 @@ private struct RotationTile: View {
                     Text(item.title)
                         .font(.display(.small))
                         .foregroundStyle(AppBackground.ink)
-                        .lineLimit(2)
+                        .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
                         .multilineTextAlignment(.leading)
                     if let detail {
                         Text(detail)
