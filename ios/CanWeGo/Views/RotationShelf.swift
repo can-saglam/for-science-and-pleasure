@@ -25,6 +25,14 @@ struct RotationShelf: View {
     @AppStorage("rotationShelfOpen") private var isOpen = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drag = ShelfDrag.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The tile being moved by hand, how far the finger has gone, and how
+    /// much of that the tile has already taken up by changing places.
+    @State private var moving: UUID?
+    @State private var travel: CGFloat = 0
+    @State private var taken: CGFloat = 0
+    /// Set as a move ends, so the tile's button doesn't open on release.
+    @State private var justMoved = false
 
     private var full: Bool { places.count > Self.shown }
 
@@ -99,15 +107,66 @@ struct RotationShelf: View {
         .padding(.horizontal, 20)
     }
 
+    /// Hold a tile, then slide it: past half a tile it swaps with its
+    /// neighbour, and stays under the finger while the others make way.
+    /// `x` is how far the finger has gone since the hold, nil once let go.
+    private func moved(_ item: Item, in shown: [Item], by x: CGFloat?) {
+        guard let x else {
+            withAnimation(.snappy) {
+                moving = nil
+                travel = 0
+                taken = 0
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                justMoved = false
+            }
+            return
+        }
+        guard let reorder else { return }
+        if moving != item.id {
+            justMoved = true
+            Haptics.selection()
+            moving = item.id
+            taken = 0
+        }
+        travel = x
+        let step = TileSize.width(typeSize) + 10
+        guard let now = shown.firstIndex(where: { $0.id == item.id }) else { return }
+        let over = travel - taken
+        if over > step / 2, now + 1 < shown.count {
+            withAnimation(.snappy) {
+                reorder(item.id, shown[now + 1].id)
+                taken += step
+            }
+        } else if over < -step / 2, now > 0 {
+            withAnimation(.snappy) {
+                reorder(item.id, shown[now - 1].id)
+                taken -= step
+            }
+        }
+    }
+
     private var shelf: some View {
         ScrollViewReader { proxy in
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 10) {
                     let shownPlaces = Array(places.prefix(Self.shown))
                     ForEach(Array(shownPlaces.enumerated()), id: \.element.id) { index, item in
-                        RotationTile(item: item, landed: undoBin.landed == item.id) { open(item) }
+                        let isMoving = moving == item.id
+                        RotationTile(item: item, landed: undoBin.landed == item.id) {
+                            // Let go after a move: not a tap.
+                            if !justMoved { open(item) }
+                        }
                             .id(item.id)
-                            .opacity(drag.id == item.id ? 0.4 : 1)
+                            .scaleEffect(isMoving ? 1.06 : 1)
+                            .shadow(color: .black.opacity(isMoving ? 0.18 : 0), radius: 12, y: 6)
+                            .offset(x: isMoving ? travel - taken : 0)
+                            .zIndex(isMoving ? 1 : 0)
+                            .animation(.snappy, value: isMoving)
+                            .gesture(HoldToMove(isEnabled: reorder != nil) { x in
+                                moved(item, in: shownPlaces, by: x)
+                            })
                             .modifier(Reorderable(
                                 item: item,
                                 before: index > 0 ? shownPlaces[index - 1].id : nil,
@@ -126,6 +185,7 @@ struct RotationShelf: View {
             .contentMargins(.horizontal, 20, for: .scrollContent)
             .scrollIndicators(.hidden)
             .scrollClipDisabled()
+            .scrollDisabled(moving != nil)
             // Let go past the tiles: a place from To Try goes in first.
             .onDrop(of: [.text], delegate: ShelfDrop(target: nil, reorder: nil, keep: keep))
             // Just kept: newest first, so it's the first tile. Bring
@@ -162,8 +222,8 @@ private final class DragToken: NSItemProvider {
     deinit { onEnd?() }
 }
 
-/// Long press and drag to move a tile; the others make way as it passes.
-/// VoiceOver gets the same as two actions.
+/// Where a place from To Try can be let go, and, for VoiceOver, the
+/// shelf's long-press move as two actions.
 private struct Reorderable: ViewModifier {
     let item: Item
     let before: UUID?
@@ -174,7 +234,6 @@ private struct Reorderable: ViewModifier {
     func body(content: Content) -> some View {
         if let reorder {
             content
-                .onDrag { ShelfDrag.shared.start(item.id) }
                 .onDrop(of: [.text], delegate: ShelfDrop(target: item.id, reorder: reorder, keep: keep))
                 .accessibilityActions {
                     if let before {
@@ -218,6 +277,43 @@ private struct ShelfDrop: DropDelegate {
     }
 }
 
+/// UIKit's long press, which leaves a swipe to the scroll view and, once
+/// it holds, follows the finger. A SwiftUI drag there stops the shelf
+/// scrolling.
+private struct HoldToMove: UIGestureRecognizerRepresentable {
+    var isEnabled: Bool
+    /// How far across the screen the finger has gone since the hold; nil
+    /// when it lifts.
+    let changed: (CGFloat?) -> Void
+
+    final class Coordinator { var start: CGFloat = 0 }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let hold = UILongPressGestureRecognizer()
+        hold.minimumPressDuration = 0.3
+        return hold
+    }
+
+    func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        recognizer.isEnabled = isEnabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        let x = recognizer.location(in: nil).x
+        switch recognizer.state {
+        case .began:
+            context.coordinator.start = x
+            changed(0)
+        case .changed:
+            changed(x - context.coordinator.start)
+        default:
+            changed(nil)
+        }
+    }
+}
+
 /// The tile size, shared so the All tile lines up with the places.
 private enum TileSize {
     static let height: CGFloat = 164
@@ -230,7 +326,6 @@ private struct RotationTile: View {
     let open: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var planning = false
     @State private var landings = 0
 
     private var width: CGFloat { TileSize.width(typeSize) }
@@ -241,31 +336,17 @@ private struct RotationTile: View {
     }
 
     var body: some View {
-        Button(action: open) { card }
-        .buttonStyle(.plain)
+        card
+        .onTapGesture {
+            Haptics.tap()
+            open()
+        }
         .modifier(LandingLift(trigger: landings))
         .onAppear { if landed && landings == 0 { landings += 1 } }
         .onChange(of: landed) { _, now in if now { landings += 1 } }
-        .contentShape(.contextMenuPreview, .rect(cornerRadius: Radius.card, style: .continuous))
-        .contextMenu {
-            if item.canPlan || item.upcomingPlan != nil {
-                Button {
-                    Haptics.tap()
-                    planning = true
-                } label: {
-                    Label(item.upcomingPlan == nil ? "Plan a day" : "Change plan", systemImage: "calendar")
-                }
-            }
-            Button {
-                Haptics.tap()
-                withAnimation(.snappy) { item.takeOutOfRotation() }
-            } label: {
-                Label("Take out of rotation", systemImage: "minus.circle")
-            }
-        }
-        .sheet(isPresented: $planning) { PlanSheet(item: item) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { open() }
         .accessibilityActions {
             Button("Take out of rotation") { item.takeOutOfRotation() }
         }
