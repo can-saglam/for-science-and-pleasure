@@ -121,7 +121,7 @@ struct RotationShelf: View {
 
 /// The tile size, shared so the All tile lines up with the places.
 private enum TileSize {
-    static let photo: CGFloat = 96
+    static let height: CGFloat = 200
     static func width(_ type: DynamicTypeSize) -> CGFloat { type.isAccessibilitySize ? 220 : 136 }
 }
 
@@ -142,43 +142,7 @@ private struct RotationTile: View {
     }
 
     var body: some View {
-        Button(action: open) {
-            VStack(alignment: .leading, spacing: 0) {
-                photo
-                    .frame(width: width, height: TileSize.photo)
-                    .clipped()
-                    .overlay(alignment: .topLeading) {
-                        if let plan = item.planPillText {
-                            PlanTag(text: plan).padding(7)
-                        }
-                    }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title)
-                        .font(.display(.small))
-                        .foregroundStyle(AppBackground.ink)
-                        .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
-                        .multilineTextAlignment(.leading)
-                    if let detail {
-                        Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(AppBackground.secondaryInk)
-                            .lineLimit(1)
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 9)
-                .padding(.bottom, 12)
-                .frame(width: width, alignment: .topLeading)
-                .frame(maxHeight: .infinity, alignment: .top)
-            }
-            .background(ItemCard.background(item.accentColor))
-            .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                    .strokeBorder(ItemCard.border(item.accentColor), lineWidth: 1)
-            )
-            .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
-        }
+        Button(action: open) { card }
         .buttonStyle(.plain)
         .modifier(LandingLift(trigger: landings))
         .onAppear { if landed && landings == 0 { landings += 1 } }
@@ -206,6 +170,70 @@ private struct RotationTile: View {
         .accessibilityActions {
             Button("Take out of rotation") { item.takeOutOfRotation() }
         }
+    }
+
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+    }
+
+    /// The card's colour: the theme's own card lift, the same for every
+    /// place, so the shelf reads as one set.
+    private var tint: Color {
+        AppBackground.base.mix(with: AppBackground.theme.cardLiftColor, by: AppBackground.theme.cardLiftAmount)
+    }
+
+    /// The photo's two tones, from the theme: its lights and its shadows.
+    private var toneHigh: Color {
+        AppBackground.theme.isLight ? AppBackground.base.mix(with: .white, by: 0.35) : AppBackground.ink
+    }
+    private var toneLow: Color {
+        AppBackground.theme.isLight
+            ? AppBackground.ink.mix(with: AppBackground.base, by: 0.1)
+            : AppBackground.base.mix(with: .black, by: 0.2)
+    }
+
+    /// A poster: the photo, toned in the theme, fills the card and melts
+    /// into it at the foot, where the name sits.
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(item.title)
+                .font(.display(.small))
+                .foregroundStyle(AppBackground.ink)
+                .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+                .multilineTextAlignment(.leading)
+            if let detail {
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(AppBackground.secondaryInk)
+                    .lineLimit(1)
+            }
+        }
+        .padding(12)
+        .frame(width: width, alignment: .bottomLeading)
+        .frame(minHeight: TileSize.height, maxHeight: .infinity, alignment: .bottom)
+        .background {
+            ZStack {
+                tint
+                photo
+                    .grayscale(1)
+                    .contrast(1.1)
+                    .colorMultiply(toneHigh)
+                    .overlay(Rectangle().fill(toneLow).blendMode(BlendMode.screen))
+                    .compositingGroup()
+                    .frame(width: width)
+                    .clipped()
+                LinearGradient(
+                    stops: [.init(color: tint.opacity(0), location: 0.32), .init(color: tint, location: 0.7)],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+        }
+        .clipShape(cardShape)
+        .overlay(cardShape.strokeBorder(AppBackground.hairline, lineWidth: 1))
+        .overlay(alignment: .topLeading) {
+            if let plan = item.planPillText { PlanTag(text: plan).padding(7) }
+        }
+        .contentShape(cardShape)
     }
 
     @ViewBuilder
