@@ -17,7 +17,8 @@ struct RotationShelf: View {
     private var full: Bool { places.count > Self.shown }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        // The same gap under the heading as To try leaves above its cards.
+        VStack(alignment: .leading, spacing: 18) {
             // In line with the cards; the header adds its own 4.
             SectionHeader(title: "In rotation", count: places.count)
                 // On the header's line, not beside it, so the shelf doesn't
