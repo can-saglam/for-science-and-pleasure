@@ -13,60 +13,107 @@ struct RotationShelf: View {
     static let row = "rotation-shelf"
 
     @State private var undoBin = UndoBin.shared
+    /// Folded or not, kept between launches: the shelf is the first thing
+    /// on Places, and someone who folds it wants it to stay out of the way.
+    @AppStorage("rotationShelfOpen") private var isOpen = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var full: Bool { places.count > Self.shown }
 
+    private func toggle() {
+        Haptics.tap()
+        if reduceMotion {
+            isOpen.toggle()
+        } else {
+            withAnimation(.snappy) { isOpen.toggle() }
+        }
+    }
+
     var body: some View {
-        // The same gap under the heading as To try leaves above its cards.
+        // The same gap under the heading as To Try leaves above its cards.
         VStack(alignment: .leading, spacing: 18) {
-            // In line with the cards; the header adds its own 4.
-            SectionHeader(title: "In rotation", count: places.count)
-                // On the header's line, not beside it, so the shelf doesn't
-                // move when it fills up; the tap area reaches past the text.
-                .overlay(alignment: .bottomTrailing) {
+            heading
+            if isOpen {
+                shelf
+                    .transition(.opacity)
+            }
+        }
+        // Kept while folded: open it, so the landing is seen.
+        .onChange(of: undoBin.landed) { _, id in
+            guard let id, !isOpen, places.contains(where: { $0.id == id }) else { return }
+            withAnimation(reduceMotion ? nil : .snappy) { isOpen = true }
+        }
+    }
+
+    /// The line folds the shelf, as Archive's does, chevron on the right.
+    /// All sits just before it, on the same line, so the shelf doesn't
+    /// move when it fills up.
+    private var heading: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 18) {
+            Button(action: toggle) {
+                // In line with the cards; the header adds its own 4.
+                SectionHeader(title: "In Rotation", count: places.count)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(isOpen ? "Collapse" : "Expand")
+
+            if full && isOpen {
+                Button {
+                    Haptics.tap()
+                    showAll()
+                } label: {
+                    Text("All")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(AppBackground.secondaryInk)
+                        .padding(14)
+                        .contentShape(.rect)
+                        .padding(-14)
+                }
+                .buttonStyle(.plain)
+                .transition(.opacity)
+                .accessibilityLabel("All \(places.count) in rotation")
+            }
+
+            Button(action: toggle) {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppBackground.secondaryInk)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    .padding(14)
+                    .contentShape(.rect)
+                    .padding(-14)
+            }
+            .buttonStyle(.plain)
+            // The title already folds it for VoiceOver.
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 20)
+    }
+
+    private var shelf: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 10) {
+                    ForEach(places.prefix(Self.shown)) { item in
+                        RotationTile(item: item, landed: undoBin.landed == item.id) { open(item) }
+                            .id(item.id)
+                    }
                     if full {
-                        Button {
-                            Haptics.tap()
-                            showAll()
-                        } label: {
-                            HStack(spacing: 3) {
-                                Text("All")
-                                Image(systemName: "chevron.right").imageScale(.small)
-                            }
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(AppBackground.secondaryInk)
-                            .padding(14)
-                            .contentShape(.rect)
-                            .padding(-14)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("All \(places.count) in rotation")
+                        AllTile(count: places.count, action: showAll)
                     }
                 }
-                .padding(.horizontal, 20)
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 10) {
-                        ForEach(places.prefix(Self.shown)) { item in
-                            RotationTile(item: item, landed: undoBin.landed == item.id) { open(item) }
-                                .id(item.id)
-                        }
-                        if full {
-                            AllTile(count: places.count, action: showAll)
-                        }
-                    }
-                }
-                // Margins, not padding: scrolling to a tile then stops
-                // in line with the cards, not at the screen's edge.
-                .contentMargins(.horizontal, 20, for: .scrollContent)
-                .scrollIndicators(.hidden)
-                .scrollClipDisabled()
-                // Just kept: newest first, so it's the first tile. Bring
-                // the shelf back to its start to show it arrive.
-                .onChange(of: undoBin.landed) { _, id in
-                    guard let id, places.prefix(Self.shown).contains(where: { $0.id == id }) else { return }
-                    withAnimation(.snappy) { proxy.scrollTo(id, anchor: .leading) }
-                }
+            }
+            // Margins, not padding: scrolling to a tile then stops
+            // in line with the cards, not at the screen's edge.
+            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            // Just kept: newest first, so it's the first tile. Bring
+            // the shelf back to its start to show it arrive.
+            .onChange(of: undoBin.landed) { _, id in
+                guard let id, places.prefix(Self.shown).contains(where: { $0.id == id }) else { return }
+                withAnimation(.snappy) { proxy.scrollTo(id, anchor: .leading) }
             }
         }
     }
@@ -246,7 +293,7 @@ struct RotationListSheet: View {
             .environment(\.defaultMinListRowHeight, 1)
             .contentMargins(.top, 4, for: .scrollContent)
             .appBackground(AppBackground.sheet)
-            .sheetTitle("In rotation") { dismiss() }
+            .sheetTitle("In Rotation") { dismiss() }
         }
         .foregroundStyle(AppBackground.ink)
         .appColorScheme()
