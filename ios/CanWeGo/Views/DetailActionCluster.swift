@@ -48,7 +48,9 @@ struct DetailActionCluster: View {
                 if let link {
                     FloatingCircleButton("Open link", systemImage: "safari") { openURL(link) }
                 }
-                if item.canMarkDone || done {
+                // A place in rotation is one you keep going back to, not
+                // one still to tick off.
+                if (item.canMarkDone && !item.inRotation) || done {
                     FloatingMainButton(
                         done ? "Done" : (item.isMissed ? Voice.didGoAfterAll : Voice.didGoBang),
                         systemImage: done ? "checkmark.circle.fill" : "checkmark",
