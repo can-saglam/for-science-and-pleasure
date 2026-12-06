@@ -18,10 +18,6 @@ struct ItemDetailView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var done = false
-    /// The action row is asking "Again?" about this place.
-    @State private var asking = false
-    /// Again? was answered before the visit was written down.
-    @State private var pendingKeep: Bool?
     @State private var editing = false
     /// Edits land on this detached scratch copy, applied on Done. Typing
     /// straight into the live model re-rendered the entire list under the
@@ -145,11 +141,12 @@ struct ItemDetailView: View {
                         done: done,
                         share: share,
                         makingLink: makingLink,
-                        went: item.isPlace ? askAgain : confirmWent,
+                        went: confirmWent,
                         putBack: putBack,
-                        asking: asking,
-                        ask: askAgain,
-                        answer: answerAgain,
+                        keep: {
+                            Haptics.success()
+                            withAnimation(.snappy) { item.keepInRotation() }
+                        },
                         takeOut: {
                             withAnimation(.snappy) { item.takeOutOfRotation() }
                         }
@@ -382,52 +379,34 @@ struct ItemDetailView: View {
         }
     }
 
-    /// Same button, new label, then the drawer leaves. `markDone` waits
-    /// so Remind and the library don't reshuffle under the success state.
+    /// Same button, new label. An event's drawer then leaves; a place's
+    /// stays, and after a beat the row settles into what you can do with
+    /// somewhere you've been — keep it in rotation. `markDone` waits so
+    /// Remind and the library don't reshuffle under the success state.
     private func confirmWent() {
         guard !done else { return }
         Haptics.success()
         withAnimation(Motion.confirm) { done = true }
         Task {
-            try? await Task.sleep(for: Motion.confirmHold)
-            commitDoneIfNeeded()
-            close()
+            if item.isPlace {
+                try? await Task.sleep(for: .seconds(1))
+                guard done else { return }
+                withAnimation(.snappy) {
+                    commitDoneIfNeeded()
+                    done = false
+                }
+            } else {
+                try? await Task.sleep(for: Motion.confirmHold)
+                commitDoneIfNeeded()
+                close()
+            }
         }
     }
 
     private func commitDoneIfNeeded() {
         guard done, !item.isDone else { return }
         item.markDone()
-        // Stashed before the answer, so Undo takes the shelf back too.
         UndoBin.shared.stashDone(item)
-        switch pendingKeep {
-        case true?: item.keepInRotation()
-        case false?: item.onceWasEnough()
-        case nil: break
-        }
-    }
-
-    /// We did go! on a place, or Go again? after: the row turns into the
-    /// question. Leaving the drawer unanswered changes nothing.
-    private func askAgain() {
-        Haptics.tap()
-        withAnimation(.snappy) { asking = true }
-    }
-
-    /// Been already, the answer just moves the shelf. Otherwise it's the
-    /// visit too, confirmed the way We did go! always was.
-    private func answerAgain(_ keep: Bool) {
-        if item.isDone {
-            if keep { Haptics.success() } else { Haptics.tap() }
-            withAnimation(.snappy) {
-                asking = false
-                if keep { item.keepInRotation() } else { item.onceWasEnough() }
-            }
-        } else {
-            pendingKeep = keep
-            asking = false
-            confirmWent()
-        }
     }
 
     /// A detached twin holding just the fields the form edits.
