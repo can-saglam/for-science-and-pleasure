@@ -3,6 +3,11 @@ import SwiftUI
 /// The detail drawer's actions, floating bottom right: plain glass circles
 /// for the side actions, and the main one in solid white — "We did go!"
 /// (or "Put back") spelled out. Calendar lives in the plan, not here.
+///
+/// A place asks "Again?" in this row rather than in a sheet of its own:
+/// We did go! (or Go again? once you've been) turns the row into the
+/// question and its two answers, and a place in rotation says so where
+/// the main button would be — tap it to take the place off the shelf.
 struct DetailActionCluster: View {
     let item: Item
     /// "We did go!" was tapped and the drawer is on its way out.
@@ -12,8 +17,16 @@ struct DetailActionCluster: View {
     var makingLink = false
     let went: () -> Void
     let putBack: () -> Void
+    /// The row is asking "Again?" about this place.
+    var asking = false
+    /// Go again? on a place you've been to.
+    var ask: () -> Void = {}
+    /// The answer to Again?: true keeps it in rotation.
+    var answer: (Bool) -> Void = { _ in }
+    var takeOut: () -> Void = {}
 
     @Environment(\.openURL) private var openURL
+    @Namespace private var glass
 
     private var link: URL? { item.url.flatMap(URL.init(string:)) }
 
@@ -21,15 +34,54 @@ struct DetailActionCluster: View {
 
     var body: some View {
         // Directions, Share, the link and the main button can outgrow a
-        // small phone at large text; Directions gives way first.
-        ViewThatFits(in: .horizontal) {
-            actions(showingDirections: true)
-            actions(showingDirections: false)
+        // small phone at large text; Directions gives way first. Asking,
+        // the question goes before the answers do.
+        Group {
+            if asking && !done {
+                ViewThatFits(in: .horizontal) {
+                    question(showingWords: true)
+                    question(showingWords: false)
+                }
+                .transition(.blurReplace)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    actions(showingDirections: true)
+                    actions(showingDirections: false)
+                }
+                .transition(.blurReplace)
+            }
         }
+        .animation(.snappy, value: asking)
     }
 
     private var shareButton: some View {
         ShareCircleButton(making: makingLink, action: share)
+    }
+
+    private func question(showingWords: Bool) -> some View {
+        FloatingActions {
+            if showingWords {
+                Text("Again?")
+                    .font(.headline)
+                    .foregroundStyle(AppBackground.ink)
+                    .lineLimit(1)
+                    // No glass of its own (it isn't a button), so a halo
+                    // in the sheet's colour keeps it clear of the text
+                    // scrolling underneath.
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background {
+                        Capsule()
+                            .fill(AppBackground.sheet)
+                            .blur(radius: 8)
+                    }
+                    .accessibilityAddTraits(.isHeader)
+            }
+            FloatingPillButton("Once", systemImage: nil) { answer(false) }
+            .accessibilityLabel("Once was enough")
+            FloatingMainButton("Keep in rotation", systemImage: nil) { answer(true) }
+            .glassEffectID("main", in: glass)
+        }
     }
 
     private func actions(showingDirections: Bool) -> some View {
@@ -37,7 +89,9 @@ struct DetailActionCluster: View {
             if item.isDone && !done {
                 shareButton
                 if let link { FloatingCircleButton("Open link", systemImage: "safari") { openURL(link) } }
-                if item.canPutBack {
+                if item.isPlace {
+                    rotationButton
+                } else if item.canPutBack {
                     FloatingMainButton("Put back", systemImage: "arrow.uturn.backward", action: putBack)
                 }
             } else {
@@ -48,15 +102,35 @@ struct DetailActionCluster: View {
                 if let link {
                     FloatingCircleButton("Open link", systemImage: "safari") { openURL(link) }
                 }
-                if item.canMarkDone || done {
+                if item.inRotation && !done {
+                    rotationButton
+                } else if item.canMarkDone || done {
                     FloatingMainButton(
                         done ? "Done" : (item.isMissed ? Voice.didGoAfterAll : Voice.didGoBang),
                         systemImage: done ? "checkmark.circle.fill" : "checkmark",
                         action: went
                     )
+                    .glassEffectID("main", in: glass)
                     .allowsHitTesting(!done)
                 }
             }
+        }
+    }
+
+    /// In rotation, tap to take it out; been and not, Go again?.
+    @ViewBuilder
+    private var rotationButton: some View {
+        if item.inRotation {
+            FloatingPillButton("In rotation", systemImage: "arrow.trianglehead.2.clockwise") {
+                Haptics.tap()
+                takeOut()
+            }
+            .accessibilityValue("On the shelf")
+            .accessibilityHint("Takes it out of rotation")
+            .glassEffectID("main", in: glass)
+        } else {
+            FloatingPillButton("Go again?", systemImage: "arrow.trianglehead.2.clockwise", action: ask)
+                .glassEffectID("main", in: glass)
         }
     }
 }

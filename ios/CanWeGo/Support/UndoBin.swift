@@ -122,9 +122,6 @@ final class UndoBin {
     /// not on the shelf the undo bar's Keep just put it on.
     private(set) var done: (id: UUID, title: String, askAgain: Bool, shelf: (keep: String?, on: String?))?
 
-    /// A place just marked done from its page: the Again? sheet asks
-    /// about it once the page has gone.
-    var asking: UUID?
     private var doneExpiry: Task<Void, Never>?
 
     /// The item just saved from the capture sheet. Undo here is a delete,

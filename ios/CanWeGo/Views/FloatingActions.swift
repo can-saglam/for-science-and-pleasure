@@ -77,11 +77,11 @@ extension FloatingActions {
 struct FloatingMainButton: View {
     @Environment(\.floatingRowMatch) private var match
     private var side: CGFloat { match?.height ?? 54 }
-    let symbol: String
+    let symbol: String?
     let label: String
     let action: () -> Void
 
-    init(_ label: String, systemImage symbol: String, action: @escaping () -> Void) {
+    init(_ label: String, systemImage symbol: String?, action: @escaping () -> Void) {
         self.label = label
         self.symbol = symbol
         self.action = action
@@ -90,8 +90,10 @@ struct FloatingMainButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 7) {
-                Image(systemName: symbol)
-                    .contentTransition(.symbolEffect(.replace))
+                if let symbol {
+                    Image(systemName: symbol)
+                        .contentTransition(.symbolEffect(.replace))
+                }
                 Text(label)
                     .lineLimit(1)
             }
@@ -137,6 +139,44 @@ struct FloatingCircleButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(tint)
         .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The main button's quieter twin: words on plain glass, for the second
+/// answer beside it or a state you can tap to undo.
+struct FloatingPillButton: View {
+    @Environment(\.floatingRowMatch) private var match
+    private var side: CGFloat { match?.height ?? 54 }
+    let symbol: String?
+    let label: String
+    let action: () -> Void
+
+    init(_ label: String, systemImage symbol: String?, action: @escaping () -> Void) {
+        self.label = label
+        self.symbol = symbol
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                Text(label)
+                    .lineLimit(1)
+            }
+            .font(.subheadline.weight(.semibold))
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .padding(.horizontal, 20)
+            .frame(minWidth: side, minHeight: side)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(AppBackground.ink)
+        .glassEffect(.regular.interactive(), in: .capsule)
         .accessibilityLabel(label)
     }
 }
