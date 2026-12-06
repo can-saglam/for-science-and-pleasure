@@ -4,14 +4,16 @@ import SwiftUI
 /// The one way anything gets typed into the app: a single bar of glass
 /// that gives under the finger. + on its left for a photo, the camera or
 /// (where offered) a blank card, then the field, then the round send
-/// button. An attached picture sits in the bar above the text.
+/// button. An attached picture takes the +'s place: there's only ever
+/// one, so there's nothing more to add.
 /// Shared by the add page, where it's docked on the keyboard, and the
 /// first-run's save page, so they are the same thing, not two things
 /// that look alike.
 ///
 /// While the field is empty a ticker of ideas stands in for the
 /// placeholder, each one typed out from the caret, until they start
-/// typing themselves.
+/// typing themselves. With a photo it holds still and asks for what
+/// helps the read most: a name or a link.
 struct Composer: View {
     @Binding var text: String
     @Binding var imageJPEG: Data?
@@ -35,6 +37,7 @@ struct Composer: View {
     @State private var photoOpen = false
     @State private var cameraOpen = false
     @State private var tickerIndex = 0
+    @State private var previewOpen = false
     /// A library pick that couldn't be read, said over the bar.
     @State private var photoNote: String?
 
@@ -56,6 +59,11 @@ struct Composer: View {
     /// The + button's side, the bar's height on one line, and its corners:
     /// a capsule on one line, a rounded card as the text grows.
     private static let control: CGFloat = 40
+    /// The attached photo, a tile atop the bar: inset 10pt, so its corner
+    /// follows the bar's (24 − 10).
+    private static let thumb: CGFloat = 72
+    private static let thumbInset: CGFloat = 10
+    private static let thumbCorner: CGFloat = Radius.compactCard
     private static let height: CGFloat = 48
     private static let corner: CGFloat = Radius.panel
     /// Where the text starts, from the bar's leading edge.
@@ -79,13 +87,23 @@ struct Composer: View {
         .animation(.snappy, value: busy)
         .animation(.snappy, value: offline)
         .animation(.snappy, value: photoNote)
+        .animation(.snappy, value: imageJPEG != nil)
         // Sending puts the keyboard away so the result has the room.
         .onChange(of: busy) { _, now in if now { focused = false } }
         .onChange(of: photoItem) { _, item in
             guard let item else { return }
             Task { await loadPhoto(item) }
         }
-        .onChange(of: imageJPEG) { _, image in if image != nil { photoNote = nil } }
+        .onChange(of: imageJPEG) { _, image in
+            guard image != nil else { return }
+            photoNote = nil
+            // Picked or taken: the keyboard comes up for a name, a beat
+            // after the picker or camera has gone.
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                focused = true
+            }
+        }
         .task {
             guard focusOnAppear else { return }
             // Focus set while the sheet is still sliding up can be dropped.
@@ -93,6 +111,11 @@ struct Composer: View {
             focused = true
         }
         .photosPicker(isPresented: $photoOpen, selection: $photoItem, matching: .images)
+        .fullScreenCover(isPresented: $previewOpen) {
+            if let image = imageJPEG.flatMap(UIImage.init(data:)) {
+                PhotoPreview(image: image) { previewOpen = false }
+            }
+        }
         .fullScreenCover(isPresented: $cameraOpen) {
             CameraPicker { image in
                 withAnimation(.snappy) {
@@ -137,16 +160,19 @@ struct Composer: View {
 
     private var field: some View {
         VStack(alignment: .leading, spacing: 0) {
+            // A picture opens the bar into a card: the photo on top, the
+            // line for its name underneath.
             if let image = imageJPEG.flatMap(UIImage.init(data:)) {
                 attachedThumbnail(image)
-                    .padding(.top, 10)
-                    .padding(.leading, 16)
+                    .padding([.top, .leading], Self.thumbInset)
             }
-
             HStack(alignment: .bottom, spacing: 2) {
-                moreMenu
-                    .padding(.leading, 4)
-                    .padding(.bottom, 4)
+                if imageJPEG == nil {
+                    moreMenu
+                        .transition(.opacity)
+                        .padding(.leading, 4)
+                        .padding(.bottom, 4)
+                }
 
                 TextField("", text: $text, axis: .vertical)
                     .foregroundStyle(AppBackground.ink)
@@ -164,9 +190,18 @@ struct Composer: View {
                         text = old
                         if canSend && !busy { send() }
                     }
-                    .accessibilityLabel("Link or name")
+                    .accessibilityLabel(imageJPEG == nil ? "Link or name" : "Name or link for the photo")
                     .background(alignment: .topLeading) {
-                        if text.isEmpty {
+                        if text.isEmpty, imageJPEG != nil {
+                            // Still, not typed out: there's a photo to look at.
+                            Text("Add a name or link")
+                                .foregroundStyle(AppBackground.ink.opacity(0.6))
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.8)
+                                .transition(.opacity)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        } else if text.isEmpty {
                             let prompt = Self.prompts[tickerIndex % Self.prompts.count]
                             Text(prompt)
                                 .foregroundStyle(AppBackground.ink.opacity(0.6))
@@ -184,7 +219,7 @@ struct Composer: View {
                     .task {
                         while !Task.isCancelled {
                             try? await Task.sleep(for: .seconds(3.2))
-                            guard text.isEmpty else { continue }
+                            guard text.isEmpty, imageJPEG == nil else { continue }
                             // The transition keeps its own time; this only
                             // says the change is an animated one.
                             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.5)) {
@@ -193,6 +228,7 @@ struct Composer: View {
                         }
                     }
                     .padding(.vertical, 13)
+                    .padding(.leading, imageJPEG == nil ? 0 : Self.thumbInset + 2)
 
                 sendButton
                     .padding(.leading, 6)
@@ -272,42 +308,53 @@ struct Composer: View {
             .tint(AppBackground.onProminent)
     }
 
-    /// Just the picture with a small × on its corner — the way AI composers
-    /// show attachments. It speaks for itself; no caption needed.
+    /// The attached picture, with a × in its corner. A tap shows it whole.
     private func attachedThumbnail(_ image: UIImage) -> some View {
-        Image(uiImage: image)
-            .resizable()
-            .aspectRatio(contentMode: .fill)
-            .frame(width: 64, height: 64)
-            .clipShape(.rect(cornerRadius: Radius.compactCard, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.compactCard, style: .continuous)
-                    .strokeBorder(AppBackground.quaternaryInk, lineWidth: 1)
-            )
-            .overlay(alignment: .topTrailing) {
-                Button {
-                    withAnimation(.snappy) {
-                        imageJPEG = nil
-                        photoItem = nil
-                    }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 20, height: 20)
-                        .background(.black.opacity(0.55), in: .circle)
-                        // A 44pt target around the small ×, same spot.
-                        .frame(width: 44, height: 44)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Remove photo")
-                .offset(x: 18, y: -18)
+        Button {
+            Haptics.tap()
+            previewOpen = true
+        } label: {
+            Image(uiImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: Self.thumb, height: Self.thumb)
+                .clipShape(.rect(cornerRadius: Self.thumbCorner, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: Self.thumbCorner, style: .continuous)
+                        .strokeBorder(AppBackground.quaternaryInk, lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+        .accessibilityLabel("Photo")
+        .accessibilityHint("Shows it full screen")
+        .accessibilityAction(named: "Remove photo") { removePhoto() }
+        .overlay(alignment: .topTrailing) {
+            Button(action: removePhoto) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(.ultraThinMaterial, in: .circle)
+                    .environment(\.colorScheme, .dark)
+                    .padding(5)
+                    // A 44pt target in the photo's corner.
+                    .frame(width: 44, height: 44, alignment: .topTrailing)
+                    .contentShape(.rect)
             }
-            // Keep the × tappable where it pokes past the picture's corner.
-            .padding(.top, 6)
-            .padding(.trailing, 6)
-            .transition(reduceMotion ? .opacity : .scale(scale: 0.95).combined(with: .opacity))
+            .buttonStyle(.plain)
+            .disabled(busy)
+            .accessibilityHidden(true)
+        }
+        .transition(reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
+    }
+
+    private func removePhoto() {
+        Haptics.tap()
+        withAnimation(.snappy) {
+            imageJPEG = nil
+            photoItem = nil
+        }
     }
 
     private func loadPhoto(_ item: PhotosPickerItem) async {
@@ -322,5 +369,37 @@ struct Composer: View {
         withAnimation(.snappy) {
             imageJPEG = jpeg
         }
+    }
+}
+
+/// The attached photo whole, on black: a look to check it's the right
+/// one. A tap anywhere, the ×, or a swipe down puts it away.
+private struct PhotoPreview: View {
+    let image: UIImage
+    let close: () -> Void
+
+    var body: some View {
+        Image(uiImage: image)
+            .resizable()
+            .aspectRatio(contentMode: .fit)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.black)
+            .contentShape(.rect)
+            .onTapGesture(perform: close)
+            .gesture(DragGesture(minimumDistance: 30).onEnded { if $0.translation.height > 80 { close() } })
+            .overlay(alignment: .topTrailing) {
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .padding(20)
+                .accessibilityLabel("Close")
+            }
+            .accessibilityElement(children: .contain)
+            .statusBarHidden()
     }
 }
