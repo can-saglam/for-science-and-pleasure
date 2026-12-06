@@ -442,8 +442,9 @@ extension Item {
         !isDone && timeBucket == .past
     }
 
-    /// Nobody's been to an event that hasn't opened yet.
-    var canMarkDone: Bool { timeBucket != .upcoming }
+    /// Nobody's been to an event that hasn't opened yet, and a place in
+    /// rotation is one you keep going back to, not one to tick off.
+    var canMarkDone: Bool { timeBucket != .upcoming && !inRotation }
 
     /// Only while it's still on; an event that's over would just land back
     /// in the archive.
