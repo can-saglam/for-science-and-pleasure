@@ -432,11 +432,11 @@ struct LibraryView: View {
             .filter { $0.timeBucket == .upcoming && ($0.startsOn ?? "") > weekEnd }
             .sorted(by: byStart)
         return [
-            ("Last Chance", lastChance),
-            ("Happening This Week", happeningThisWeek),
-            ("Closing Soon", closingSoon),
-            ("On Now", onNow),
-            ("Coming Up", comingUp),
+            ("Last chance", lastChance),
+            ("Happening this week", happeningThisWeek),
+            ("Closing soon", closingSoon),
+            ("On now", onNow),
+            ("Coming up", comingUp),
         ]
         .filter { !$0.1.isEmpty }
         .map { ($0.0, plannedFirst($0.1)) }
@@ -1211,7 +1211,7 @@ struct LibraryView: View {
                 .listRowSeparator(.hidden)
                 .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
             if !visible.isEmpty {
-                SectionHeader(title: "To Try", count: visible.count)
+                SectionHeader(title: "To try", count: visible.count)
                     .frame(minHeight: 44)
                     .cardListRow()
             }

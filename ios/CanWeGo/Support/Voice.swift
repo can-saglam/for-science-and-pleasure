@@ -18,7 +18,7 @@ enum Voice {
     static var didGoBang: String { didGo + "!" }
     /// The section and archive name, on both tabs, in the same title
     /// case as the other section headers.
-    static var didGoSection: String { plural ? "We Did Go" : "I Did Go" }
+    static var didGoSection: String { plural ? "We did go" : "I did go" }
     /// The morning-after answer: "We went" / "I went".
     static var went: String { plural ? "We went" : "I went" }
     /// For a card that was marked missed first.

@@ -68,7 +68,7 @@ struct RotationShelf: View {
         HStack(alignment: .firstTextBaseline, spacing: 18) {
             Button(action: toggle) {
                 // In line with the cards; the header adds its own 4.
-                SectionHeader(title: "In Rotation", count: places.count)
+                SectionHeader(title: "In rotation", count: places.count)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
@@ -501,7 +501,7 @@ struct RotationListSheet: View {
             .environment(\.defaultMinListRowHeight, 1)
             .contentMargins(.top, 4, for: .scrollContent)
             .appBackground(AppBackground.sheet)
-            .sheetTitle("In Rotation") { dismiss() }
+            .sheetTitle("In rotation") { dismiss() }
         }
         .foregroundStyle(AppBackground.ink)
         .appColorScheme()
