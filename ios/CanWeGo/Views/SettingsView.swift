@@ -455,9 +455,6 @@ struct SettingsView: View {
                 ThemeGrid { option, centre in
                     themes.select(option, revealingFrom: centre)
                 }
-                Text("The app icon changes with it.")
-                    .font(.footnote)
-                    .foregroundStyle(AppBackground.secondaryInk)
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
