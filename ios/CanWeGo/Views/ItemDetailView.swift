@@ -673,7 +673,7 @@ struct ItemDetailView: View {
             }
             HoursRow(hours: hours, loading: hoursLoading)
             metaRow("arrow.trianglehead.2.clockwise", item.inRotation ? "In rotation" : nil)
-            if let venue = item.venue, venue != item.title {
+            if let venue = item.venueLine {
                 metaRow("building.2", [venue, areaLine].compactMap(\.self).joined(separator: " · "))
             } else {
                 metaRow("map", areaLine)
@@ -935,6 +935,22 @@ struct PlaceMap: View {
     /// Degrees across: the few streets the map shows.
     fileprivate static let span = 0.012
 
+    /// Flat and muted with nothing else marked: just the streets round it.
+    fileprivate static let style = MapStyle.standard(
+        elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false
+    )
+
+    /// The spot: a dot in the theme's ink with a soft ring round it.
+    @MainActor fileprivate static var spot: UIImage {
+        let ink = UIColor(AppBackground.ink)
+        return UIGraphicsImageRenderer(size: CGSize(width: 28, height: 28)).image { _ in
+            ink.withAlphaComponent(0.22).setFill()
+            UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 28, height: 28)).fill()
+            ink.setFill()
+            UIBezierPath(ovalIn: CGRect(x: 7, y: 7, width: 14, height: 14)).fill()
+        }
+    }
+
     var body: some View {
         if let lat = item.lat, let lng = item.lng {
             let coord = CLLocationCoordinate2D(latitude: lat, longitude: lng)
@@ -942,21 +958,37 @@ struct PlaceMap: View {
                 if arrives, !reduceMotion {
                     ArrivingMap(
                         coordinate: coord,
-                        title: item.venue ?? item.title,
-                        tint: UIColor(item.accentColor)
+                        title: item.venue ?? item.title
                     )
                 } else {
                     Map(initialPosition: .region(.init(
                         center: coord,
                         span: .init(latitudeDelta: Self.span, longitudeDelta: Self.span)
                     ))) {
-                        Marker(item.venue ?? item.title, coordinate: coord)
-                            .tint(item.accentColor)
+                        Annotation(item.venue ?? item.title, coordinate: coord) {
+                            Image(uiImage: PlaceMap.spot)
+                        }
+                        .annotationTitles(.hidden)
                     }
+                    .mapStyle(PlaceMap.style)
                 }
             }
             .frame(height: 190)
             .allowsHitTesting(false)
+            // The map takes the theme's colour and keeps its own light and
+            // shade, then melts into the drawer at its edges.
+            .overlay {
+                Rectangle()
+                    .fill(AppBackground.base)
+                    .blendMode(.color)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .strokeBorder(AppBackground.sheet, lineWidth: 14)
+                    .blur(radius: 10)
+                    .allowsHitTesting(false)
+            }
             .overlay(alignment: .bottomTrailing) {
                 Label("Open in \(TransportApp.current.name)", systemImage: "arrow.up.right")
                     .font(.caption.weight(.medium))
@@ -966,10 +998,6 @@ struct PlaceMap: View {
                     .padding(8)
             }
             .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                    .strokeBorder(AppBackground.ink.opacity(0.10), lineWidth: 1)
-            )
             .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
             .onTapGesture {
                 if let maps = item.directionsURL {
@@ -993,19 +1021,21 @@ struct PlaceMap: View {
 private struct ArrivingMap: UIViewRepresentable {
     let coordinate: CLLocationCoordinate2D
     let title: String
-    let tint: UIColor
 
     /// How much more of the neighbourhood it opens on. Small enough that
     /// the streets it ends on are already drawn when it gets there.
     private static let wider = 2.4
 
-    func makeCoordinator() -> Coordinator { Coordinator(tint: tint) }
+    func makeCoordinator() -> Coordinator { Coordinator(spot: PlaceMap.spot) }
 
     func makeUIView(context: Context) -> ArrivingMapView {
         let map = ArrivingMapView()
         map.delegate = context.coordinator
         map.isUserInteractionEnabled = false
-        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: Coordinator.pin)
+        map.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
+        map.pointOfInterestFilter = .excludingAll
+        map.showsTraffic = false
+        map.register(MKAnnotationView.self, forAnnotationViewWithReuseIdentifier: Coordinator.pin)
         let place = MKPointAnnotation()
         place.coordinate = coordinate
         place.title = title
@@ -1025,18 +1055,15 @@ private struct ArrivingMap: UIViewRepresentable {
 
     final class Coordinator: NSObject, MKMapViewDelegate {
         static let pin = "pin"
-        private let tint: UIColor
+        private let spot: UIImage
 
-        init(tint: UIColor) {
-            self.tint = tint
+        init(spot: UIImage) {
+            self.spot = spot
         }
 
         func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
             let view = mapView.dequeueReusableAnnotationView(withIdentifier: Self.pin, for: annotation)
-            if let marker = view as? MKMarkerAnnotationView {
-                marker.markerTintColor = tint
-                marker.titleVisibility = .visible
-            }
+            view.image = spot
             return view
         }
 
@@ -1112,12 +1139,28 @@ extension Item {
 
     var headerTimeLabelIsUrgent: Bool { !isDone && timeLabelIsUrgent }
 
+    /// The venue, unless it only says the name again, or the name and the
+    /// area: "Satos Kitchen Brixton" for Sato's Kitchen in Brixton.
+    var venueLine: String? {
+        guard let venue, !venue.isEmpty else { return nil }
+        let v = Self.squash(venue), t = Self.squash(title)
+        if v == t { return nil }
+        if let area, !area.isEmpty {
+            let a = Self.squash(area)
+            if v == t + a || v == a + t { return nil }
+        }
+        return venue
+    }
+
     /// "Nunhead" under a "Nunhead" venue, or "Barbican" under "Barbican
     /// Centre", says nothing new.
     var areaLine: String? {
         guard let area else { return nil }
-        let squash = { (s: String) in s.lowercased().filter { $0.isLetter || $0.isNumber } }
-        if let venue, venue != title, squash(venue).contains(squash(area)) { return nil }
+        if let venue = venueLine, Self.squash(venue).contains(Self.squash(area)) { return nil }
         return area
+    }
+
+    private static func squash(_ s: String) -> String {
+        s.lowercased().filter { $0.isLetter || $0.isNumber }
     }
 }
