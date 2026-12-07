@@ -85,3 +85,6 @@ end;
 $$;
 
 alter table public.items drop column if exists kept_on;
+
+-- So a later push re-applies 0058.
+delete from supabase_migrations.schema_migrations where version = '0058';

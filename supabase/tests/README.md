@@ -109,7 +109,7 @@ it is deleted before the direct `group_members` insert.
 
 - `supabase db query --db-url` uses prepared statements: one statement per
   call. `--linked` (Management API) runs whole files.
-- The pooler for London projects is `aws-0-eu-west-2.pooler.supabase.com`.
+- The pooler for London projects is `aws-1-eu-west-2.pooler.supabase.com` (production moved off `aws-0` by Dec 2026).
 - `gen_random_bytes` lives in `extensions.`; `safeupdate` rejects any
   `UPDATE`/`DELETE` without a `WHERE` — including inside triggers.
 - Drop a table before the function its policies depend on.

@@ -86,3 +86,6 @@ alter table public.items drop constraint if exists items_visits_chk;
 alter table public.items drop constraint if exists items_keep_chk;
 alter table public.items drop column if exists visits;
 alter table public.items drop column if exists keep;
+
+-- So a later push re-applies 0057.
+delete from supabase_migrations.schema_migrations where version = '0057';

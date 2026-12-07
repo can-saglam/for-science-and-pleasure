@@ -17,3 +17,6 @@ drop table if exists public.metric_reports;
 drop index if exists public.entitlements_app_store_checked;
 alter table public.entitlements drop column if exists checked_at;
 drop table if exists public.job_runs;
+
+-- So a later push re-applies 0055.
+delete from supabase_migrations.schema_migrations where version = '0055';
