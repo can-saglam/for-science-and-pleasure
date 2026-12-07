@@ -29,9 +29,11 @@ struct DetailActionCluster: View {
 
     var body: some View {
         // Directions, Share, the link and the main button can outgrow a
-        // small phone at large text; Directions gives way first.
+        // small phone at large text: Keep in rotation shortens to Keep
+        // first, then Directions gives way.
         ViewThatFits(in: .horizontal) {
             actions(showingDirections: true)
+            actions(showingDirections: true, shortKeep: true)
             actions(showingDirections: false)
         }
     }
@@ -40,7 +42,7 @@ struct DetailActionCluster: View {
         ShareCircleButton(making: makingLink, action: share)
     }
 
-    private func actions(showingDirections: Bool) -> some View {
+    private func actions(showingDirections: Bool, shortKeep: Bool = false) -> some View {
         FloatingActions {
             if item.isDone && !done {
                 // A place keeps Directions, so the row doesn't jump when
@@ -51,7 +53,7 @@ struct DetailActionCluster: View {
                 shareButton
                 if let link { FloatingCircleButton("Open link", systemImage: "safari") { openURL(link) } }
                 if item.isPlace {
-                    rotationButton
+                    rotationButton(short: shortKeep)
                 } else if item.canPutBack {
                     FloatingMainButton("Put back", systemImage: "arrow.uturn.backward", action: putBack)
                 }
@@ -64,7 +66,7 @@ struct DetailActionCluster: View {
                     FloatingCircleButton("Open link", systemImage: "safari") { openURL(link) }
                 }
                 if item.inRotation && !done {
-                    rotationButton
+                    rotationButton(short: shortKeep)
                 } else if item.canMarkDone || done {
                     FloatingMainButton(
                         done ? "Done" : (item.isMissed ? Voice.didGoAfterAll : Voice.didGoBang),
@@ -80,7 +82,7 @@ struct DetailActionCluster: View {
 
     /// In rotation, tap to take it out; been and not, Keep in rotation.
     @ViewBuilder
-    private var rotationButton: some View {
+    private func rotationButton(short: Bool) -> some View {
         if item.inRotation {
             FloatingPillButton("In rotation", systemImage: "arrow.trianglehead.2.clockwise") {
                 Haptics.tap()
@@ -90,7 +92,8 @@ struct DetailActionCluster: View {
             .accessibilityHint("Takes it out of rotation")
             .glassEffectID("main", in: glass)
         } else {
-            FloatingMainButton("Keep in rotation", systemImage: "arrow.trianglehead.2.clockwise", action: keep)
+            FloatingMainButton(short ? "Keep" : "Keep in rotation", systemImage: "arrow.trianglehead.2.clockwise", action: keep)
+                .accessibilityLabel("Keep in rotation")
                 .glassEffectID("main", in: glass)
         }
     }
