@@ -1501,13 +1501,12 @@ struct LibraryView: View {
         let years = JournalYear.group(items, by: date)
         let newest = years.first?.year
         let places = kind == Item.Kind.place
-        // One month needs no year or month over it.
-        let headed = years.count > 1 || (years.first?.months.count ?? 0) > 1
-        if !headed {
-            ForEach(items) { item in
-                ItemCardRow(item: item, compact: true) {
-                    selected = item
-                }
+        // All this year: just the months. Any other year gets its own.
+        let thisYear = DayString.calendar.component(.year, from: .now)
+        let headed = years.count > 1 || years.first?.year != thisYear
+        if !headed, let year = years.first {
+            ForEach(year.months) { month in
+                journalMonth(month)
             }
         }
         ForEach(headed ? years : []) { year in
@@ -1523,14 +1522,19 @@ struct LibraryView: View {
             .cardListRow()
             if open {
                 ForEach(year.months) { month in
-                    JournalMonthLabel(name: month.name)
-                        .cardListRow()
-                    ForEach(month.items) { item in
-                        ItemCardRow(item: item, compact: true) {
-                            selected = item
-                        }
-                    }
+                    journalMonth(month)
                 }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func journalMonth(_ month: JournalMonth) -> some View {
+        JournalMonthLabel(name: month.name)
+            .cardListRow()
+        ForEach(month.items) { item in
+            ItemCardRow(item: item, compact: true, dayOnly: true) {
+                selected = item
             }
         }
     }

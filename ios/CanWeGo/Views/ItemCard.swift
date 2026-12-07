@@ -9,6 +9,8 @@ struct ItemCard: View {
     let item: Item
     /// Journal-density variant for We Did Go.
     var compact = false
+    /// Under a month in the journal: the day it was, without the month.
+    var dayOnly = false
     /// Context-specific meta line ("Closes Fri 29 Aug · venue")
     /// — replaces both the subtitle and the countdown label.
     var meta: String? = nil
@@ -90,7 +92,7 @@ struct ItemCard: View {
     private var slotLabel: String? {
         if meta != nil { return nil }
         // In the journal "Ended" says nothing: the day you went, or nothing.
-        if compact, item.isDone { return item.wentLabel }
+        if compact, item.isDone { return dayOnly ? item.wentDayLabel : item.wentLabel }
         if compact, item.isMissed, let ended = item.endedLabel { return ended }
         if item.source == ItemSource.unread { return "Needs details" }
         if isNearby { return "Nearby" }
@@ -348,9 +350,15 @@ struct ItemCard: View {
     // Cards live on the theme base: fold the accent into it and lift it
     // slightly, so every card reads as a tinted panel of the same material
     // rather than a foreign swatch. Mix amounts are tuned per theme.
-    private var cardBackground: Color { Self.background(item.accentColor) }
+    /// A journal row wears the theme's own card lift, the same for every
+    /// save, so the journal reads as one list rather than a patchwork.
+    private var cardBackground: Color {
+        compact
+            ? AppBackground.readable(AppBackground.base.mix(with: AppBackground.theme.cardLiftColor, by: AppBackground.theme.cardLiftAmount))
+            : Self.background(item.accentColor)
+    }
 
-    private var cardBorder: Color { Self.border(item.accentColor) }
+    private var cardBorder: Color { compact ? AppBackground.hairline : Self.border(item.accentColor) }
 
     static func background(_ accent: Color) -> Color {
         AppBackground.readable(
@@ -605,6 +613,7 @@ extension View {
 struct ItemCardRow: View {
     let item: Item
     var compact = false
+    var dayOnly = false
     let onOpen: () -> Void
 
     @Environment(\.modelContext) private var context
@@ -631,7 +640,7 @@ struct ItemCardRow: View {
             Haptics.tap()
             onOpen()
         } label: {
-            ItemCard(item: item, compact: compact)
+            ItemCard(item: item, compact: compact, dayOnly: dayOnly)
                 .modifier(LandingLift(trigger: landings))
         }
         // A new save's row usually appears with the landing already set,

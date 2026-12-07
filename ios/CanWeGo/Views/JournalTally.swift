@@ -50,14 +50,13 @@ struct JournalMonth: Identifiable {
     var name: String { Calendar.current.standaloneMonthSymbols[month - 1] }
 }
 
-/// "OCTOBER", faint, over that month's saves.
+/// "October", quiet, over that month's saves.
 struct JournalMonthLabel: View {
     let name: String
 
     var body: some View {
-        Text(name.uppercased())
-            .font(.caption.weight(.semibold))
-            .tracking(0.6)
+        Text(name)
+            .font(.footnote.weight(.semibold))
             .foregroundStyle(AppBackground.secondaryInk)
             .padding(.leading, 4)
             .padding(.top, 6)
@@ -84,6 +83,11 @@ extension Item {
     /// "Went 10 Sep" on a journal card, when the day is known.
     var wentLabel: String? {
         wentDay.flatMap { DayString.text($0, .dateTime.day().month(.abbreviated)) }.map { "Went \($0)" }
+    }
+
+    /// "Sat 6" on a journal card under its month.
+    var wentDayLabel: String? {
+        wentDay.flatMap { DayString.text($0, .dateTime.weekday(.abbreviated).day()) }
     }
 
     /// "Ended 4 Oct" on a missed card in the archive.
