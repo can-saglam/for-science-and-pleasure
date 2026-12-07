@@ -673,8 +673,11 @@ struct ItemDetailView: View {
             }
             HoursRow(hours: hours, loading: hoursLoading)
             metaRow("arrow.trianglehead.2.clockwise", item.inRotation ? "In rotation" : nil)
-            metaRow("building.2", item.venue != item.title ? item.venue : nil)
-            metaRow("map", areaLine)
+            if let venue = item.venue, venue != item.title {
+                metaRow("building.2", [venue, areaLine].compactMap(\.self).joined(separator: " · "))
+            } else {
+                metaRow("map", areaLine)
+            }
             metaRow("banknote", item.price)
             whoRow
         }

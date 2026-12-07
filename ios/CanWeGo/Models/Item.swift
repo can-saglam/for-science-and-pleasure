@@ -333,11 +333,25 @@ enum DayString {
         text(day, Date.FormatStyle(date: dateStyle, time: .omitted))
     }
 
-    /// Two saved days as one range, saying what they share once:
-    /// "17 Jul – 25 Oct 2026", "3–9 Nov 2026", both years when they differ.
+    /// Two saved days as one range, saying what they share once: "2 Oct –
+    /// 10 Jan" while the whole run sits within a year either side of today,
+    /// so the year can't be mistaken; "17 Jul 2025 – 25 Oct 2026" and
+    /// "3–9 Nov 2028" further out.
     static func text(from start: String, to end: String) -> String? {
         guard let from = date(start), let to = date(end), from < to else { return nil }
-        return (from..<to).formatted(Date.IntervalFormatStyle(date: .abbreviated, time: .omitted, timeZone: timeZone))
+        let today = date(self.today()) ?? .now
+        let near = calendar.date(byAdding: .year, value: -1, to: today).map { from > $0 } == true
+            && calendar.date(byAdding: .year, value: 1, to: today).map { to < $0 } == true
+        guard near else {
+            return (from..<to).formatted(Date.IntervalFormatStyle(date: .abbreviated, time: .omitted, timeZone: timeZone))
+        }
+        // The interval style puts the years back when a run crosses New
+        // Year, so then the two ends are written on their own.
+        if calendar.component(.year, from: from) == calendar.component(.year, from: to) {
+            return (from..<to).formatted(Date.IntervalFormatStyle(timeZone: timeZone).day().month(.abbreviated))
+        }
+        guard let a = text(start), let b = text(end) else { return nil }
+        return "\(a) – \(b)"
     }
 
     /// Sunday of the current home week, as a day string. "This week" means
