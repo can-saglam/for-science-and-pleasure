@@ -24,15 +24,7 @@ struct RotationShelf: View {
     /// on Places, and someone who folds it wants it to stay out of the way.
     @AppStorage("rotationShelfOpen") private var isOpen = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var drag = ShelfDrag.shared
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// The tile being moved by hand. A reference, not view state: the
-    /// hold's handler is the one made when the hold began, and only
-    /// something it shares with today's view sees today's order.
-    @State private var move = ShelfMove()
-    @State private var scroll = ScrollPosition()
-    /// Set as a move ends, so the tile's button doesn't open on release.
-    @State private var justMoved = false
 
     private var full: Bool { places.count > Self.shown }
 
@@ -107,123 +99,29 @@ struct RotationShelf: View {
         .padding(.horizontal, 20)
     }
 
-    /// Hold a tile, then slide it: it stays under the finger while the
-    /// others make way, and near either edge the shelf scrolls on to the
-    /// places off screen. `x` is the finger across the screen, nil once
-    /// let go.
-    private func held(_ id: UUID, at x: CGFloat?) {
-        guard let x else {
-            withAnimation(.snappy) { move.end() }
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(300))
-                justMoved = false
-            }
-            return
-        }
-        if move.id == nil {
-            guard move.begin(id, at: x) else { return }
-            justMoved = true
-            Haptics.selection()
-            Task { @MainActor in await edgeScroll() }
-        } else {
-            move.finger = x
-            move.settle()
-        }
-    }
-
-    /// While a tile is held near an edge, the shelf scrolls toward it,
-    /// faster the closer the finger, and the tile keeps changing places.
-    private func edgeScroll() async {
-        while move.id != nil {
-            let speed = move.edgeSpeed
-            if speed != 0 {
-                let next = min(max(move.scroll + speed, move.scrollRange.lowerBound), move.scrollRange.upperBound)
-                if next != move.scroll {
-                    scroll.scrollTo(x: next)
-                    move.scroll = next
-                    move.settle()
-                }
-            }
-            try? await Task.sleep(for: .milliseconds(16))
-        }
-    }
-
+    /// UIKit's collection view, for the system's own reordering: the same
+    /// lift, haptics, making way, edge scrolling and settle as the cards
+    /// below get from the list. Its height is the tallest tile's, measured
+    /// from their words alone so no photo or map is drawn twice.
     private var shelf: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: 10) {
-                    let shownPlaces = Array(places.prefix(Self.shown))
-                    ForEach(Array(shownPlaces.enumerated()), id: \.element.id) { index, item in
-                        let isMoving = move.id == item.id
-                        RotationTile(item: item, landed: undoBin.landed == item.id) {
-                            // Let go after a move: not a tap.
-                            if !justMoved { open(item) }
-                        }
-                            .id(item.id)
-                            .scaleEffect(isMoving ? 1.06 : 1)
-                            .shadow(color: .black.opacity(isMoving ? 0.18 : 0), radius: 12, y: 6)
-                            // Where the finger is, less the places it has
-                            // already moved by, in this layout's own order.
-                            .offset(x: isMoving ? move.travel - CGFloat(index - move.start) * move.step : 0)
-                            .zIndex(isMoving ? 1 : 0)
-                            .animation(.snappy, value: isMoving)
-                            .gesture(HoldToMove(isEnabled: reorder != nil) { x in
-                                held(item.id, at: x)
-                            })
-                            .modifier(Reorderable(
-                                item: item,
-                                before: index > 0 ? shownPlaces[index - 1].id : nil,
-                                after: index + 1 < shownPlaces.count ? shownPlaces[index + 1].id : nil,
-                                reorder: reorder,
-                                keep: keep
-                            ))
-                    }
-                    if full {
-                        AllTile(count: places.count, action: showAll)
-                    }
-                }
-            }
-            // Margins, not padding: scrolling to a tile then stops
-            // in line with the cards, not at the screen's edge.
-            .contentMargins(.horizontal, 20, for: .scrollContent)
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
-            .scrollDisabled(move.id != nil)
-            .scrollPosition($scroll)
-            .onScrollGeometryChange(for: ShelfMove.Geometry.self) { geometry in
-                ShelfMove.Geometry(
-                    offset: geometry.contentOffset.x,
-                    range: -geometry.contentInsets.leading
-                        ... max(-geometry.contentInsets.leading,
-                                geometry.contentSize.width + geometry.contentInsets.trailing - geometry.containerSize.width)
-                )
-            } action: { _, now in
-                // Its own scrolling is already counted.
-                if move.id == nil { move.scroll = now.offset }
-                move.scrollRange = now.range
-            }
-            .onGeometryChange(for: ClosedRange<CGFloat>.self) { proxy in
-                let frame = proxy.frame(in: .global)
-                return frame.minX...frame.maxX
-            } action: { move.edges = $0 }
-            // The order as it is now, for a hold that began before it.
-            .onChange(of: places.prefix(Self.shown).map(\.id), initial: true) { _, ids in
-                move.order = ids
-            }
-            .onChange(of: typeSize, initial: true) { _, size in
-                move.step = TileSize.width(size) + 10
-            }
-            .onChange(of: reorder == nil, initial: true) { _, _ in
-                move.reorder = reorder
-            }
-            // Let go past the tiles: a place from To Try goes in first.
-            .onDrop(of: [.text], delegate: ShelfDrop(target: nil, reorder: nil, keep: keep))
-            // Just kept: newest first, so it's the first tile. Bring
-            // the shelf back to its start to show it arrive.
-            .onChange(of: undoBin.landed) { _, id in
-                guard let id, places.prefix(Self.shown).contains(where: { $0.id == id }) else { return }
-                withAnimation(.snappy) { proxy.scrollTo(id, anchor: .leading) }
-            }
+        let shownPlaces = Array(places.prefix(Self.shown))
+        return ZStack(alignment: .topLeading) {
+            ForEach(shownPlaces) { TileSizer(item: $0) }
+        }
+        .hidden()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay {
+            ShelfCollection(
+                places: shownPlaces,
+                total: places.count,
+                full: full,
+                landed: undoBin.landed,
+                tileWidth: TileSize.width(typeSize),
+                open: open,
+                showAll: showAll,
+                reorder: reorder,
+                keep: keep
+            )
         }
     }
 }
@@ -252,174 +150,40 @@ private final class DragToken: NSItemProvider {
     deinit { onEnd?() }
 }
 
-/// Where a place from To Try can be let go, and, for VoiceOver, the
-/// shelf's long-press move as two actions.
-private struct Reorderable: ViewModifier {
-    let item: Item
-    let before: UUID?
-    let after: UUID?
-    let reorder: ((UUID, UUID) -> Void)?
-    let keep: ((UUID, UUID?) -> Void)?
-
-    func body(content: Content) -> some View {
-        if let reorder {
-            content
-                .onDrop(of: [.text], delegate: ShelfDrop(target: item.id, reorder: reorder, keep: keep))
-                .accessibilityActions {
-                    if let before {
-                        Button("Move earlier") { withAnimation(.snappy) { reorder(item.id, before) } }
-                    }
-                    if let after {
-                        Button("Move later") { withAnimation(.snappy) { reorder(item.id, after) } }
-                    }
-                }
-        } else {
-            content
-                .onDrop(of: [.text], delegate: ShelfDrop(target: item.id, reorder: nil, keep: keep))
-        }
-    }
-}
-
-/// A tile, or the shelf past them, as somewhere to drop. A tile being
-/// moved takes the place of the one it passes over; a place from To Try
-/// is kept where it's let go.
-private struct ShelfDrop: DropDelegate {
-    let target: UUID?
-    let reorder: ((UUID, UUID) -> Void)?
-    let keep: ((UUID, UUID?) -> Void)?
-
-    private var dragged: UUID? { ShelfDrag.shared.id }
-
-    func validateDrop(info: DropInfo) -> Bool { dragged != nil }
-
-    func dropEntered(info: DropInfo) {
-        guard let dragged, let target, dragged != target, let reorder else { return }
-        reorder(dragged, target)
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-
-    func performDrop(info: DropInfo) -> Bool {
-        guard let dragged else { return false }
-        keep?(dragged, target)
-        ShelfDrag.shared.id = nil
-        return true
-    }
-}
-
-/// UIKit's long press, which leaves a swipe to the scroll view and, once
-/// it holds, follows the finger. A SwiftUI drag there stops the shelf
-/// scrolling.
-private struct HoldToMove: UIGestureRecognizerRepresentable {
-    var isEnabled: Bool
-    /// Where the finger is across the screen; nil when it lifts.
-    let changed: (CGFloat?) -> Void
-
-    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
-        let hold = UILongPressGestureRecognizer()
-        hold.minimumPressDuration = 0.3
-        return hold
-    }
-
-    func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-        recognizer.isEnabled = isEnabled
-    }
-
-    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-        switch recognizer.state {
-        case .began, .changed:
-            changed(recognizer.location(in: nil).x)
-        default:
-            changed(nil)
-        }
-    }
-}
-
-/// A tile being moved along the shelf. Its place is worked out from where
-/// it started and how far it has gone, against the order as it is now, so
-/// a swap never undoes the one before it however the updates interleave.
-@Observable
-final class ShelfMove {
-    struct Geometry: Equatable {
-        var offset: CGFloat
-        var range: ClosedRange<CGFloat>
-    }
-
-    private(set) var id: UUID?
-    /// Its place when the hold began.
-    private(set) var start = 0
-    @ObservationIgnored private var fingerStart: CGFloat = 0
-    @ObservationIgnored private var scrollStart: CGFloat = 0
-    var finger: CGFloat = 0
-    /// The shelf's scroll, and how far it can go.
-    var scroll: CGFloat = 0
-    @ObservationIgnored var scrollRange: ClosedRange<CGFloat> = 0...0
-    /// The shelf's left and right edges on screen.
-    @ObservationIgnored var edges: ClosedRange<CGFloat> = 0...0
-    /// The shown places, in their order now, and one tile's stride.
-    @ObservationIgnored var order: [UUID] = []
-    @ObservationIgnored var step: CGFloat = 146
-    @ObservationIgnored var reorder: ((UUID, UUID) -> Void)?
-
-    /// How far along the shelf the tile has been carried, finger and
-    /// scroll together.
-    var travel: CGFloat { finger - fingerStart + scroll - scrollStart }
-
-    /// Starts a move; false if the place isn't on the shelf to move.
-    func begin(_ id: UUID, at x: CGFloat) -> Bool {
-        guard reorder != nil, let index = order.firstIndex(of: id) else { return false }
-        start = index
-        fingerStart = x
-        finger = x
-        scrollStart = scroll
-        self.id = id
-        return true
-    }
-
-    /// Puts the tile in the place it's over, if that's a new one.
-    func settle() {
-        guard let id, let reorder, let now = order.firstIndex(of: id) else { return }
-        let target = min(max(start + Int((travel / step).rounded()), 0), order.count - 1)
-        guard target != now else { return }
-        let over = order[target]
-        // Ahead of the view: the next update may land before it redraws.
-        order.remove(at: now)
-        order.insert(id, at: target)
-        withAnimation(.snappy) { reorder(id, over) }
-    }
-
-    func end() {
-        id = nil
-        fingerStart = 0
-        scrollStart = 0
-        finger = 0
-    }
-
-    /// Points a frame to scroll: within 64 of the edge the finger has been
-    /// carrying the tile toward, up to 9 a frame the closer it gets; 0
-    /// elsewhere, and for a tile only held where it already sat by an edge.
-    var edgeSpeed: CGFloat {
-        guard id != nil, edges.upperBound > edges.lowerBound else { return 0 }
-        let zone: CGFloat = 64
-        let carried = finger - fingerStart
-        let left = finger - edges.lowerBound
-        let right = edges.upperBound - finger
-        if carried < -24, left < zone { return -9 * (1 - max(left, 0) / zone) }
-        if carried > 24, right < zone { return 9 * (1 - max(right, 0) / zone) }
-        return 0
-    }
-}
-
 /// The tile size, shared so the All tile lines up with the places.
 private enum TileSize {
     static let height: CGFloat = 164
     static func width(_ type: DynamicTypeSize) -> CGFloat { type.isAccessibilitySize ? 220 : 136 }
 }
 
+/// The shelf's height comes from its tallest tile: the words a tile
+/// carries at this text size, in the tile's own width and padding.
+private struct TileSizer: View {
+    let item: Item
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(item.title)
+                .font(.display(.small))
+                .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+            Text(" ").font(.footnote)
+        }
+        .padding(12)
+        .frame(width: TileSize.width(typeSize), alignment: .leading)
+        .frame(minHeight: TileSize.height)
+    }
+}
+
+/// A tile on the shelf. Taps and moves are the collection view's; the
+/// tile only draws, and gives VoiceOver the same moves as two actions.
 private struct RotationTile: View {
     let item: Item
     var landed = false
     let open: () -> Void
+    var earlier: (() -> Void)?
+    var later: (() -> Void)?
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var landings = 0
@@ -433,10 +197,6 @@ private struct RotationTile: View {
 
     var body: some View {
         card
-        .onTapGesture {
-            Haptics.tap()
-            open()
-        }
         .modifier(LandingLift(trigger: landings))
         .onAppear { if landed && landings == 0 { landings += 1 } }
         .onChange(of: landed) { _, now in if now { landings += 1 } }
@@ -444,6 +204,8 @@ private struct RotationTile: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { open() }
         .accessibilityActions {
+            if let earlier { Button("Move earlier", action: earlier) }
+            if let later { Button("Move later", action: later) }
             Button("Take out of rotation") { item.takeOutOfRotation() }
         }
     }
@@ -612,5 +374,294 @@ struct RotationListSheet: View {
         .appColorScheme()
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+    }
+}
+
+/// The shelf as UIKit's collection view. Reordering is the system's drag
+/// and drop with "insert at destination", which is what a SwiftUI list's
+/// onMove runs on: the tile lifts, the others make way, the shelf scrolls
+/// at its edges and the tile settles where it's let go, all as iOS does
+/// it elsewhere. A place dragged up from To Try drops in the same way.
+private struct ShelfCollection: UIViewRepresentable {
+    let places: [Item]
+    let total: Int
+    let full: Bool
+    let landed: UUID?
+    let tileWidth: CGFloat
+    let open: (Item) -> Void
+    let showAll: () -> Void
+    let reorder: ((UUID, UUID) -> Void)?
+    let keep: ((UUID, UUID?) -> Void)?
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UICollectionView {
+        let layout = UICollectionViewFlowLayout()
+        layout.scrollDirection = .horizontal
+        layout.minimumLineSpacing = 10
+        let view = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        view.backgroundColor = .clear
+        view.showsHorizontalScrollIndicator = false
+        view.alwaysBounceHorizontal = true
+        view.contentInsetAdjustmentBehavior = .never
+        // The lift and the landing grow past the row; neighbours past the
+        // screen's edge are off it anyway.
+        view.clipsToBounds = false
+        view.dragInteractionEnabled = true
+        context.coordinator.attach(view, to: self)
+        return view
+    }
+
+    func updateUIView(_ view: UICollectionView, context: Context) {
+        context.coordinator.update(to: self)
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UICollectionViewDelegateFlowLayout,
+                             UICollectionViewDragDelegate, UICollectionViewDropDelegate {
+        enum Cell: Hashable {
+            case place(UUID)
+            case all
+        }
+
+        /// Marks a drag that began on the shelf, so a drop knows a move
+        /// from a place brought up from To Try.
+        private static let shelfDrag = "rotation-shelf"
+
+        private var shelf: ShelfCollection!
+        private weak var view: UICollectionView?
+        private var dataSource: UICollectionViewDiffableDataSource<Int, Cell>!
+        private var byID: [UUID: Item] = [:]
+        private var ids: [UUID] = []
+        private var tileWidth: CGFloat = 0
+        private var landed: UUID?
+        private var total = 0
+
+        func attach(_ view: UICollectionView, to shelf: ShelfCollection) {
+            self.view = view
+            view.delegate = self
+            view.dragDelegate = self
+            view.dropDelegate = self
+
+            let place = UICollectionView.CellRegistration<UICollectionViewCell, UUID> { [unowned self] cell, _, id in
+                cell.backgroundConfiguration = .clear()
+                guard let item = byID[id] else { return }
+                cell.contentConfiguration = UIHostingConfiguration { tile(for: item) }.margins(.all, 0)
+            }
+            let all = UICollectionView.CellRegistration<UICollectionViewCell, Cell> { [unowned self] cell, _, _ in
+                cell.backgroundConfiguration = .clear()
+                let count = total
+                let showAll = shelf.showAll
+                cell.contentConfiguration = UIHostingConfiguration { AllTile(count: count, action: showAll) }.margins(.all, 0)
+            }
+            dataSource = UICollectionViewDiffableDataSource(collectionView: view) { view, indexPath, cell in
+                switch cell {
+                case .place(let id): view.dequeueConfiguredReusableCell(using: place, for: indexPath, item: id)
+                case .all: view.dequeueConfiguredReusableCell(using: all, for: indexPath, item: cell)
+                }
+            }
+            update(to: shelf, animated: false)
+        }
+
+        func update(to shelf: ShelfCollection, animated: Bool = true) {
+            self.shelf = shelf
+            byID = Dictionary(shelf.places.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            guard let view else { return }
+
+            if tileWidth != shelf.tileWidth {
+                tileWidth = shelf.tileWidth
+                view.collectionViewLayout.invalidateLayout()
+            }
+
+            let next = shelf.places.map(\.id)
+            let landedChanged = landed != shelf.landed
+            let totalChanged = total != shelf.total
+            landed = shelf.landed
+            total = shelf.total
+
+            // A drag or drop under way owns the order until it lands.
+            guard !view.hasActiveDrag, !view.hasActiveDrop else { return }
+
+            var snapshot = NSDiffableDataSourceSnapshot<Int, Cell>()
+            snapshot.appendSections([0])
+            snapshot.appendItems(next.map(Cell.place), toSection: 0)
+            if shelf.full {
+                snapshot.appendSections([1])
+                snapshot.appendItems([.all], toSection: 1)
+            }
+            let current = dataSource.snapshot()
+            if current.itemIdentifiers != snapshot.itemIdentifiers || current.sectionIdentifiers != snapshot.sectionIdentifiers {
+                ids = next
+                let motion = animated && !UIAccessibility.isReduceMotionEnabled
+                dataSource.apply(snapshot, animatingDifferences: motion)
+                // Each tile's VoiceOver moves name its neighbours.
+                refresh()
+            } else if landedChanged {
+                refresh()
+            }
+            if totalChanged, shelf.full {
+                var again = dataSource.snapshot()
+                again.reconfigureItems([.all])
+                dataSource.apply(again, animatingDifferences: false)
+            }
+
+            // Just kept: newest first, so bring the shelf back to show it.
+            if landedChanged, let id = shelf.landed, let index = ids.firstIndex(of: id) {
+                reveal(index, in: view)
+            }
+        }
+
+        private func refresh() {
+            var snapshot = dataSource.snapshot()
+            snapshot.reconfigureItems(snapshot.itemIdentifiers(inSection: 0))
+            dataSource.apply(snapshot, animatingDifferences: false)
+        }
+
+        private func reveal(_ index: Int, in view: UICollectionView) {
+            guard let frame = view.layoutAttributesForItem(at: IndexPath(item: index, section: 0))?.frame else { return }
+            let maxX = max(0, view.contentSize.width - view.bounds.width)
+            let x = min(max(frame.minX - 20, 0), maxX)
+            view.setContentOffset(CGPoint(x: x, y: 0), animated: !UIAccessibility.isReduceMotionEnabled)
+        }
+
+        private func tile(for item: Item) -> some View {
+            let index = ids.firstIndex(of: item.id)
+            let reorder = shelf.reorder
+            let before = index.flatMap { $0 > 0 ? ids[$0 - 1] : nil }
+            let after = index.flatMap { $0 + 1 < ids.count ? ids[$0 + 1] : nil }
+            let open = shelf.open
+            return RotationTile(
+                item: item,
+                landed: landed == item.id,
+                open: { open(item) },
+                earlier: reorder.flatMap { move in before.map { target in { withAnimation(.snappy) { move(item.id, target) } } } },
+                later: reorder.flatMap { move in after.map { target in { withAnimation(.snappy) { move(item.id, target) } } } }
+            )
+        }
+
+        // MARK: Layout
+
+        func collectionView(_ view: UICollectionView, layout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
+            let height = view.bounds.height
+            return indexPath.section == 0
+                ? CGSize(width: tileWidth, height: height)
+                : CGSize(width: tileWidth * 0.7, height: height)
+        }
+
+        func collectionView(_ view: UICollectionView, layout: UICollectionViewLayout, insetForSectionAt section: Int) -> UIEdgeInsets {
+            // In line with the cards; the All tile sits a tile's gap on.
+            if section == 0 {
+                return UIEdgeInsets(top: 0, left: 20, bottom: 0, right: dataSource.snapshot().numberOfSections > 1 ? 10 : 20)
+            }
+            return UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 20)
+        }
+
+        // MARK: Taps
+
+        func collectionView(_ view: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+            view.deselectItem(at: indexPath, animated: false)
+            guard case .place(let id)? = dataSource.itemIdentifier(for: indexPath), let item = byID[id] else { return }
+            Haptics.tap()
+            shelf.open(item)
+        }
+
+        // MARK: Moving a tile
+
+        func collectionView(_ view: UICollectionView, itemsForBeginning session: UIDragSession, at indexPath: IndexPath) -> [UIDragItem] {
+            guard shelf.reorder != nil, case .place(let id)? = dataSource.itemIdentifier(for: indexPath) else { return [] }
+            session.localContext = Self.shelfDrag
+            let item = UIDragItem(itemProvider: NSItemProvider(object: id.uuidString as NSString))
+            item.localObject = id
+            return [item]
+        }
+
+        func collectionView(_ view: UICollectionView, dragSessionIsRestrictedToDraggingApplication session: UIDragSession) -> Bool {
+            true
+        }
+
+        func collectionView(_ view: UICollectionView, dragPreviewParametersForItemAt indexPath: IndexPath) -> UIDragPreviewParameters? {
+            cardPreview(at: indexPath, in: view)
+        }
+
+        func collectionView(_ view: UICollectionView, dropPreviewParametersForItemAt indexPath: IndexPath) -> UIDragPreviewParameters? {
+            cardPreview(at: indexPath, in: view)
+        }
+
+        /// The lift is the card alone, its own rounded shape.
+        private func cardPreview(at indexPath: IndexPath, in view: UICollectionView) -> UIDragPreviewParameters? {
+            guard let cell = view.cellForItem(at: indexPath) else { return nil }
+            let parameters = UIDragPreviewParameters()
+            parameters.backgroundColor = .clear
+            parameters.visiblePath = UIBezierPath(roundedRect: cell.bounds, cornerRadius: Radius.card)
+            return parameters
+        }
+
+        // MARK: Dropping
+
+        private func fromShelf(_ session: UIDropSession) -> Bool {
+            session.localDragSession?.localContext as? String == Self.shelfDrag
+        }
+
+        func collectionView(_ view: UICollectionView, canHandle session: UIDropSession) -> Bool {
+            fromShelf(session) || (ShelfDrag.shared.id != nil && shelf.keep != nil)
+        }
+
+        func collectionView(_ view: UICollectionView, dropSessionDidUpdate session: UIDropSession,
+                            withDestinationIndexPath destination: IndexPath?) -> UICollectionViewDropProposal {
+            if fromShelf(session) {
+                return UICollectionViewDropProposal(operation: .move, intent: .insertAtDestinationIndexPath)
+            }
+            guard ShelfDrag.shared.id != nil, shelf.keep != nil else {
+                return UICollectionViewDropProposal(operation: .forbidden)
+            }
+            // Sorted by distance there's no place to choose: it just goes in.
+            return UICollectionViewDropProposal(
+                operation: .copy,
+                intent: shelf.reorder == nil ? .unspecified : .insertAtDestinationIndexPath
+            )
+        }
+
+        func collectionView(_ view: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {
+            // Past the places (onto All, or the shelf's end): last.
+            let destination: Int = {
+                guard let path = coordinator.destinationIndexPath, path.section == 0 else { return ids.count }
+                return min(path.item, ids.count)
+            }()
+
+            if let drop = coordinator.items.first, let source = drop.sourceIndexPath,
+               case .place(let id)? = dataSource.itemIdentifier(for: source) {
+                let to = min(destination, ids.count - 1)
+                guard to != source.item, let reorder = shelf.reorder else {
+                    coordinator.drop(drop.dragItem, toItemAt: source)
+                    return
+                }
+                let target = ids[to]
+                var snapshot = dataSource.snapshot()
+                if to > source.item {
+                    snapshot.moveItem(.place(id), afterItem: .place(target))
+                } else {
+                    snapshot.moveItem(.place(id), beforeItem: .place(target))
+                }
+                ids = snapshot.itemIdentifiers(inSection: 0).compactMap { if case .place(let id) = $0 { id } else { nil } }
+                dataSource.apply(snapshot, animatingDifferences: true)
+                coordinator.drop(drop.dragItem, toItemAt: IndexPath(item: to, section: 0))
+                reorder(id, target)
+                refresh()
+                return
+            }
+
+            // A place from To Try: kept, in front of the place it's let go
+            // on, or after the last.
+            guard let id = ShelfDrag.shared.id, let keep = shelf.keep else { return }
+            ShelfDrag.shared.id = nil
+            if destination < ids.count {
+                keep(id, ids[destination])
+            } else if let last = ids.last {
+                keep(id, last)
+                shelf.reorder?(id, last)
+            } else {
+                keep(id, nil)
+            }
+        }
     }
 }
