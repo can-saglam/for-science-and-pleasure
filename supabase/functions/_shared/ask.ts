@@ -355,13 +355,15 @@ export async function askForCard(
   room: number,
 ): Promise<{ card: ParsedCard; link: string | null; sources: string[] }> {
   const today = homeToday(home);
-  // Sonnet on every route: on the test set (scripts/parse-eval) opus reads
-  // pages no better at twice the price and a slower first answer, and with
-  // web search it is slower still. The environment overrides are for
-  // trying others against the test set.
+  // A read page goes to Haiku: on the test set (scripts/parse-eval, 7 Dec)
+  // it reads pages as well as Sonnet (93.6% to 93.8%) at a sixteenth of the
+  // price, a second slower to first fields. Searches stay on Sonnet: Haiku
+  // scored the same there but left typed events without their own page.
+  // Opus reads no better at twice Sonnet's price. The environment overrides
+  // are for trying others against the test set.
   run.model = m.search
     ? Deno.env.get("PARSE_SEARCH_MODEL") ?? "claude-sonnet-5-5"
-    : Deno.env.get("PARSE_READ_MODEL") ?? "claude-sonnet-5-5";
+    : Deno.env.get("PARSE_READ_MODEL") ?? "claude-haiku-5-5";
   if (room < 5_000) throw new OutOfTimeError();
   const asked = Date.now();
   let response: Answer;
