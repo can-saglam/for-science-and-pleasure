@@ -25,16 +25,13 @@ struct DetailActionCluster: View {
 
     private var link: URL? { item.url.flatMap(URL.init(string:)) }
 
-    private var directions: URL? { item.isPlace ? item.directionsURL : nil }
-
     var body: some View {
-        // Directions, Share, the link and the main button can outgrow a
-        // small phone at large text: Keep in rotation shortens to Keep
-        // first, then Directions gives way.
+        // Share, the link and the main button can outgrow a small phone at
+        // large text: Keep in rotation shortens to Keep. Directions lives
+        // on the map, which opens the place in the maps app.
         ViewThatFits(in: .horizontal) {
-            actions(showingDirections: true)
-            actions(showingDirections: true, shortKeep: true)
-            actions(showingDirections: false)
+            actions(shortKeep: false)
+            actions(shortKeep: true)
         }
     }
 
@@ -42,14 +39,9 @@ struct DetailActionCluster: View {
         ShareCircleButton(making: makingLink, action: share)
     }
 
-    private func actions(showingDirections: Bool, shortKeep: Bool = false) -> some View {
+    private func actions(shortKeep: Bool) -> some View {
         FloatingActions {
             if item.isDone && !done {
-                // A place keeps Directions, so the row doesn't jump when
-                // Done becomes Keep in rotation.
-                if item.isPlace, showingDirections || link == nil, let directions {
-                    FloatingCircleButton("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { openURL(directions) }
-                }
                 shareButton
                 if let link { FloatingCircleButton("Open link", systemImage: "safari") { openURL(link) } }
                 if item.isPlace {
@@ -58,9 +50,6 @@ struct DetailActionCluster: View {
                     FloatingMainButton("Put back", systemImage: "arrow.uturn.backward", action: putBack)
                 }
             } else {
-                if showingDirections || link == nil, let directions {
-                    FloatingCircleButton("Directions", systemImage: "arrow.triangle.turn.up.right.diamond") { openURL(directions) }
-                }
                 shareButton
                 if let link {
                     FloatingCircleButton("Open link", systemImage: "safari") { openURL(link) }
@@ -113,10 +102,8 @@ private struct ShareCircleButton: View {
             action()
         } label: {
             ZStack {
-                Image(systemName: "square.and.arrow.up")
+                Image(systemName: "paperplane")
                     .font(.system(size: 19, weight: .semibold))
-                    // The symbol's arrow sits high; this centres its weight.
-                    .offset(y: -1)
                     .opacity(making ? 0 : 1)
                 if making {
                     ProgressView()
