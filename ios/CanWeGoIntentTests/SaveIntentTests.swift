@@ -3,7 +3,9 @@ import AppIntentsTesting
 import XCTest
 
 /// Runs Siri's and Shortcuts' view of the library against the installed
-/// app, signed in, on whatever saves the simulator holds. Checks shape and
+/// app, on whatever saves the simulator holds: signed in, or (a Debug
+/// build) the demo library, once the app has been opened with
+/// CWG_SKIP_AUTH=1. Checks shape and
 /// the date rules rather than exact titles, and prints what Siri would say
 /// so it can be compared with the Events page by eye.
 final class SaveIntentTests: XCTestCase {
@@ -94,8 +96,12 @@ final class SaveIntentTests: XCTestCase {
     func testOpenShowsTheSave() async throws {
         let suggested = try await saves.suggestedEntities()
         let one = try XCTUnwrap(suggested.first)
-        try await definitions.intents["OpenSaveIntent"].makeIntent(target: one).run()
+        // Up first on whatever library it has: signed in it's the account's,
+        // signed out the demo one, never the welcome page.
         let app = XCUIApplication(bundleIdentifier: "com.cansaglam.CanWeGo")
+        app.launchEnvironment = ["CWG_SKIP_AUTH": "1", "CWG_NO_PROMPTS": "1"]
+        app.launch()
+        try await definitions.intents["OpenSaveIntent"].makeIntent(target: one).run()
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
         let title: String = try one.title
         XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 10), "\(title) on screen")

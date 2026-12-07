@@ -200,6 +200,7 @@ private struct RootGate: View {
             OnboardingView(onFinished: { onboardingPreview = false }, preview: true)
         } else if skipAuth {
             ready
+                .onAppear { DemoLibrary.mark() }
         } else if !auth.signedIn || phase == .onboard {
             // One branch for "not signed in yet" (including a lapsed
             // session, which the welcome page explains) and "signed in,

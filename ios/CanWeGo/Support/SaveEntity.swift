@@ -134,7 +134,7 @@ enum SavePeriod: String, AppEnum {
 @MainActor
 enum SaveLibrary {
     static func all() -> [Item] {
-        guard SupabaseAuth.shared.signedIn, !GroupStore.shared.libraryIsForeign else { return [] }
+        guard SupabaseAuth.shared.signedIn || DemoLibrary.on, !GroupStore.shared.libraryIsForeign else { return [] }
         let items = (try? LibraryStore.container.mainContext.fetch(FetchDescriptor<Item>())) ?? []
         return items.filter { !$0.isTrashed }
     }

@@ -187,14 +187,15 @@ struct SaveLinkIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard SupabaseAuth.shared.signedIn, let userId = SupabaseAuth.shared.userId else {
-            throw SaveIntentError.signedOut
-        }
+        // What needs no account first: not a link, or one already saved.
         guard let scheme = link.scheme?.lowercased(), scheme == "http" || scheme == "https" else {
             throw SaveIntentError.notALink
         }
         if SavedURLIndex.contains(link.absoluteString) {
             return .result(dialog: "That one\u{2019}s already in your saves.")
+        }
+        guard SupabaseAuth.shared.signedIn, let userId = SupabaseAuth.shared.userId else {
+            throw SaveIntentError.signedOut
         }
         let card: ParseClient.Card
         do {
