@@ -5,6 +5,7 @@
     "jsr:@std/cli@1": "1.0.32",
     "jsr:@std/internal@^1.0.12": "1.0.14",
     "npm:@anthropic-ai/sdk@0.132.1": "0.132.1",
+    "npm:@anthropic-ai/sdk@1.17.0": "1.17.0",
     "npm:@supabase/supabase-js@2.117.3": "2.117.3",
     "npm:jose@5.10.0": "5.10.0",
     "npm:jpeg-js@0.4.4": "0.4.4",
@@ -34,8 +35,20 @@
       ],
       "bin": true
     },
+    "@anthropic-ai/sdk@1.17.0": {
+      "integrity": "sha512-5rVmx+2NYKv1UBMyG0kmPsG3IBcxeynpXfQexIZYiWeZZRsE2fP0/S9LQy/yCJ97yVkyj4r3sAheQ0WQHd8NjQ==",
+      "dependencies": [
+        "@opentelemetry/api",
+        "json-schema-to-ts",
+        "standardwebhooks"
+      ],
+      "bin": true
+    },
     "@babel/runtime@7.29.10": {
       "integrity": "sha512-NpugTzbKgGrNe45Ui32cN8vCFFMxVtP/9rtfwv0nP5FRDAjvYBxJcLVpYA9mr1jxP6cnIT7x9LUzuDTbWYYNRA=="
+    },
+    "@opentelemetry/api@1.10.0": {
+      "integrity": "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="
     },
     "@stablelib/base64@1.0.1": {
       "integrity": "sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ=="

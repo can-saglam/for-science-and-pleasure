@@ -1,4 +1,4 @@
-import Anthropic from "npm:@anthropic-ai/sdk@0.132.1";
+import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 
 /// One structured answer from whichever provider serves the model: OpenAI
 /// for gpt-*, Google for gemini-*, Claude for the rest. A name may end in

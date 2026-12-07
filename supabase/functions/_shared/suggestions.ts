@@ -4,7 +4,7 @@
 // the thing's own site. Events are checked the way a save's link is (the
 // page loads and dates this run); a place's site has to answer. Pure
 // helpers first, then the two refreshes.
-import Anthropic from "npm:@anthropic-ai/sdk@0.132.1";
+import Anthropic from "npm:@anthropic-ai/sdk@1.17.0";
 import { EVENT_CATEGORIES, normaliseCategory, PLACE_CATEGORIES } from "./categories.ts";
 import { colorFromImageUrl, heroImageFromUrl } from "./color.ts";
 import type { extractCard } from "./extract.ts";
