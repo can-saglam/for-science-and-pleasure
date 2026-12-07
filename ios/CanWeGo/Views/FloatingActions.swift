@@ -10,6 +10,7 @@ struct FloatingActions<Content: View>: View {
     @Environment(\.floatingRowMatch) private var match
     @Environment(\.floatingRowFloor) private var floor
     @Environment(\.floatingRowTrailing) private var trailing
+    @Environment(\.floatingFadeHidden) private var fadeHidden
 
     init(@ViewBuilder content: () -> Content) {
         self.content = content()
@@ -52,8 +53,16 @@ struct FloatingActions<Content: View>: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             .ignoresSafeArea()
             .allowsHitTesting(false)
+            .opacity(fadeHidden ? 0 : 1)
+            .animation(.easeInOut(duration: 0.35), value: fadeHidden)
         }
     }
+}
+
+extension EnvironmentValues {
+    /// The corner's fade gives way: a drawer pulled all the way up has
+    /// room to scroll its last lines clear, so nothing need be covered.
+    @Entry var floatingFadeHidden = false
 }
 
 extension FloatingActions {

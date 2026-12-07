@@ -152,6 +152,7 @@ struct ItemDetailView: View {
                         }
                     )
                     .environment(\.floatingRowTrailing, rowBesideBarColumn ? 0 : nil)
+                    .environment(\.floatingFadeHidden, onClose == nil && detent == .large)
                 }
             }
             // Without a photo, the item's color breathes at the top instead.
