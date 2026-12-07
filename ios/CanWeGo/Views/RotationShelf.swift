@@ -426,6 +426,15 @@ private struct RotationTile: View {
                     item.accentColor.opacity(0.5)
                 }
             }
+        } else if let lat = item.lat, let lng = item.lng {
+            // No photo: the streets round it, toned like one.
+            MapCrop(
+                lat: lat, lng: lng,
+                size: CGSize(width: width, height: TileSize.height),
+                dark: !AppBackground.theme.isLight,
+                pin: .white
+            )
+            .frame(maxHeight: .infinity, alignment: .top)
         } else {
             item.accentColor.opacity(0.5)
         }
