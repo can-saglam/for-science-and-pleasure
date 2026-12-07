@@ -1061,9 +1061,7 @@ struct LibraryView: View {
             // Second launch onwards, until dismissed or a share lands:
             // saves can come from the share sheet. Then the widget.
             TipView(tips.currentTip)
-                .tipBackground(AppBackground.fill)
-                .tipCornerRadius(Radius.field)
-                .tipImageSize(CGSize(width: 22, height: 22))
+                .cardTip()
                 .padding(.top, 6)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { tipHeight = $0 + 10 }
                 .cardListRow()
@@ -1071,9 +1069,7 @@ struct LibraryView: View {
             // Places move by touch-and-hold, which nothing on screen shows.
             if tips.currentTip == nil, canReorder, base.count > 1, !searching {
                 TipView(arrangeTip)
-                    .tipBackground(AppBackground.fill)
-                    .tipCornerRadius(Radius.field)
-                    .tipImageSize(CGSize(width: 22, height: 22))
+                    .cardTip()
                     .padding(.top, 6)
                     .cardListRow()
             }

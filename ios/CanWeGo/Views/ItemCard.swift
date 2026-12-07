@@ -353,9 +353,12 @@ struct ItemCard: View {
     /// A journal row wears the theme's own card lift, the same for every
     /// save, so the journal reads as one list rather than a patchwork.
     private var cardBackground: Color {
-        compact
-            ? AppBackground.readable(AppBackground.base.mix(with: AppBackground.theme.cardLiftColor, by: AppBackground.theme.cardLiftAmount))
-            : Self.background(item.accentColor)
+        compact ? Self.plainBackground : Self.background(item.accentColor)
+    }
+
+    /// The theme's card lift with no accent folded in: journal rows, tips.
+    static var plainBackground: Color {
+        AppBackground.readable(AppBackground.base.mix(with: AppBackground.theme.cardLiftColor, by: AppBackground.theme.cardLiftAmount))
     }
 
     private var cardBorder: Color { compact ? AppBackground.hairline : Self.border(item.accentColor) }
