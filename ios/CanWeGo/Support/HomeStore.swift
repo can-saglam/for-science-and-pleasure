@@ -77,7 +77,7 @@ final class HomeStore {
     /// City, country, timezone and pin from a geocoded map item. Prefers
     /// the locality (the city), never a county or country.
     static func from(_ item: MKMapItem) -> Home? {
-        from(item.placemark, timeZone: item.timeZone)
+        item.parts.flatMap { from($0, timeZone: item.timeZone) }
     }
 
     /// A map item's placemark carries no timezone (the item does), so a

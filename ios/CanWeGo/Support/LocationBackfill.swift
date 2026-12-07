@@ -106,6 +106,6 @@ enum LocationBackfill {
     }
 
     private static func isStreetLevel(_ item: MKMapItem) -> Bool {
-        item.placemark.thoroughfare != nil || item.placemark.postalCode != nil
+        item.parts?.thoroughfare != nil || item.parts?.postalCode != nil
     }
 }
