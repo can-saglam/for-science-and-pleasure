@@ -981,8 +981,7 @@ struct PlaceMap: View {
             .allowsHitTesting(false)
             // The map takes the theme's colour and keeps its own light and
             // shade, a step towards the ink so it stands off the drawer
-            // (lighter on a dark theme, darker on a light one), then melts
-            // into the drawer at its edges.
+            // (lighter on a dark theme, darker on a light one).
             .overlay {
                 Rectangle()
                     .fill(AppBackground.base)
@@ -994,12 +993,6 @@ struct PlaceMap: View {
                     .fill(AppBackground.ink.opacity(PlaceMap.lift))
                     .allowsHitTesting(false)
             }
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                    .strokeBorder(AppBackground.sheet, lineWidth: 14)
-                    .blur(radius: 10)
-                    .allowsHitTesting(false)
-            }
             .overlay(alignment: .bottomTrailing) {
                 Label("Open in \(TransportApp.current.name)", systemImage: "arrow.up.right")
                     .font(.caption.weight(.medium))
@@ -1009,6 +1002,10 @@ struct PlaceMap: View {
                     .padding(8)
             }
             .clipShape(.rect(cornerRadius: Radius.card, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .strokeBorder(AppBackground.hairline, lineWidth: 1)
+            )
             .contentShape(.rect(cornerRadius: Radius.card, style: .continuous))
             .onTapGesture {
                 if let maps = item.directionsURL {
