@@ -550,7 +550,7 @@ struct CaptureView: View {
                 // A long read: the status capsule becomes the save, made
                 // now, the card finished when the read is back. The drawer
                 // above still shows it reading.
-                FloatingMainButton("Save now, we\u{2019}ll finish it", systemImage: "checkmark") {
+                FloatingMainButton("Save as is", systemImage: "checkmark") {
                     saveNow()
                 }
                 .glassEffectID("main", in: glass)
@@ -590,7 +590,7 @@ struct CaptureView: View {
         return item
     }
 
-    /// "Save now, we'll finish it": the card as it stands goes in the list
+    /// "Save as is": the card as it stands goes in the list
     /// as an offline draft would, and the read under way writes the rest
     /// onto it when it's back (or the draft queue does, if it fails).
     /// With nothing to show yet, it's parked like an offline save instead.
@@ -752,14 +752,15 @@ struct CaptureView: View {
         defer { busy = false }
         let trimmed = (link ?? text).trimmingCharacters(in: .whitespacesAndNewlines)
         sentText = trimmed.isEmpty ? nil : trimmed
-        // Most reads are back in five or six seconds; past eight, the
-        // card can be saved as it stands and finished later.
+        // Most reads are back in five or six seconds, and a slow one by
+        // ten; past twelve, the card can be saved as it stands and
+        // finished later.
         slowTask?.cancel()
         slowTask = Task {
-            try? await Task.sleep(for: .seconds(8))
+            try? await Task.sleep(for: .seconds(12))
             guard !Task.isCancelled, busy, draft == nil, !saved else { return }
             withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .snappy) { slow = true }
-            AccessibilityNotification.Announcement("Still reading. Save now, and we\u{2019}ll finish it.").post()
+            AccessibilityNotification.Announcement("Still reading. You can save it as is, and it fills in when the read is back.").post()
         }
         withAnimation(reveal) {
             peek = nil

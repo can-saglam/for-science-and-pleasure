@@ -137,7 +137,7 @@ enum OfflineDrafts {
     }
 
     /// A queued save whose read was still under way when it was saved
-    /// ("Save now, we'll finish it"): that read's card, written on as the
+    /// ("Save as is"): that read's card, written on as the
     /// queue would, without looking it up twice.
     static func finish(_ id: UUID, with card: ParseClient.Card, context: ModelContext) {
         guard let entry = entries.first(where: { $0.id == id }) else { return }
