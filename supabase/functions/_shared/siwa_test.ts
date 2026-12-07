@@ -18,13 +18,13 @@ async function withApple(sub: string, fn: (calls: Call[]) => Promise<void>) {
   Deno.env.set("SIWA_PRIVATE_KEY", await exportPKCS8(privateKey));
   const calls: Call[] = [];
   const real = globalThis.fetch;
-  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
     const url = String(input);
     calls.push({ url, form: new URLSearchParams(String(init?.body ?? "")) });
     if (url.endsWith("/auth/token")) {
-      return Response.json({ refresh_token: "r-token", access_token: "a-token", id_token: idToken(sub) });
+      return Promise.resolve(Response.json({ refresh_token: "r-token", access_token: "a-token", id_token: idToken(sub) }));
     }
-    return new Response("", { status: 200 });
+    return Promise.resolve(new Response("", { status: 200 }));
   }) as typeof fetch;
   try {
     await fn(calls);

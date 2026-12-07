@@ -101,7 +101,7 @@ Deno.serve(async (req) => {
 
     const eventRow = row("event");
     const placeRow = row("place");
-    let events = servePool(eventRow?.payload, "event", today);
+    const events = servePool(eventRow?.payload, "event", today);
     let places = servePool(placeRow?.payload, "place", today);
     const allowed = await underAskBudget(db) &&
       (eventRow || placeRow ? true : await reserveQuota(db, caller.userId, "suggest", NEW_CITIES_PER_DAY));
