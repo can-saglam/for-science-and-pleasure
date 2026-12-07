@@ -432,7 +432,7 @@ private struct RotationTile: View {
                 lat: lat, lng: lng,
                 size: CGSize(width: width, height: TileSize.height),
                 dark: !AppBackground.theme.isLight,
-                pin: .white
+                pin: AppBackground.theme.isLight ? .black : .white
             )
             .frame(maxHeight: .infinity, alignment: .top)
         } else {
