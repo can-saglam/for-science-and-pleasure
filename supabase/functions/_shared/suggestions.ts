@@ -612,7 +612,8 @@ export interface Refreshed {
   usage: Usage;
 }
 
-const SUGGEST_MODEL = "claude-sonnet-5";
+// SUGGEST_MODEL in the environment tries another Claude model.
+const SUGGEST_MODEL = Deno.env.get("SUGGEST_MODEL") ?? "claude-sonnet-5";
 
 /// A call with no search. One retry: what's lost is a minute, not a
 /// search's worth of reading.
