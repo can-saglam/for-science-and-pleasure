@@ -26,11 +26,11 @@ struct RotationShelf: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drag = ShelfDrag.shared
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// The tile being moved by hand, how far the finger has gone, and how
-    /// much of that the tile has already taken up by changing places.
-    @State private var moving: UUID?
-    @State private var travel: CGFloat = 0
-    @State private var taken: CGFloat = 0
+    /// The tile being moved by hand. A reference, not view state: the
+    /// hold's handler is the one made when the hold began, and only
+    /// something it shares with today's view sees today's order.
+    @State private var move = ShelfMove()
+    @State private var scroll = ScrollPosition()
     /// Set as a move ends, so the tile's button doesn't open on release.
     @State private var justMoved = false
 
@@ -107,43 +107,44 @@ struct RotationShelf: View {
         .padding(.horizontal, 20)
     }
 
-    /// Hold a tile, then slide it: past half a tile it swaps with its
-    /// neighbour, and stays under the finger while the others make way.
-    /// `x` is how far the finger has gone since the hold, nil once let go.
-    private func moved(_ item: Item, in shown: [Item], by x: CGFloat?) {
+    /// Hold a tile, then slide it: it stays under the finger while the
+    /// others make way, and near either edge the shelf scrolls on to the
+    /// places off screen. `x` is the finger across the screen, nil once
+    /// let go.
+    private func held(_ id: UUID, at x: CGFloat?) {
         guard let x else {
-            withAnimation(.snappy) {
-                moving = nil
-                travel = 0
-                taken = 0
-            }
+            withAnimation(.snappy) { move.end() }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
                 justMoved = false
             }
             return
         }
-        guard let reorder else { return }
-        if moving != item.id {
+        if move.id == nil {
+            guard move.begin(id, at: x) else { return }
             justMoved = true
             Haptics.selection()
-            moving = item.id
-            taken = 0
+            Task { @MainActor in await edgeScroll() }
+        } else {
+            move.finger = x
+            move.settle()
         }
-        travel = x
-        let step = TileSize.width(typeSize) + 10
-        guard let now = shown.firstIndex(where: { $0.id == item.id }) else { return }
-        let over = travel - taken
-        if over > step / 2, now + 1 < shown.count {
-            withAnimation(.snappy) {
-                reorder(item.id, shown[now + 1].id)
-                taken += step
+    }
+
+    /// While a tile is held near an edge, the shelf scrolls toward it,
+    /// faster the closer the finger, and the tile keeps changing places.
+    private func edgeScroll() async {
+        while move.id != nil {
+            let speed = move.edgeSpeed
+            if speed != 0 {
+                let next = min(max(move.scroll + speed, move.scrollRange.lowerBound), move.scrollRange.upperBound)
+                if next != move.scroll {
+                    scroll.scrollTo(x: next)
+                    move.scroll = next
+                    move.settle()
+                }
             }
-        } else if over < -step / 2, now > 0 {
-            withAnimation(.snappy) {
-                reorder(item.id, shown[now - 1].id)
-                taken -= step
-            }
+            try? await Task.sleep(for: .milliseconds(16))
         }
     }
 
@@ -153,7 +154,7 @@ struct RotationShelf: View {
                 LazyHStack(alignment: .top, spacing: 10) {
                     let shownPlaces = Array(places.prefix(Self.shown))
                     ForEach(Array(shownPlaces.enumerated()), id: \.element.id) { index, item in
-                        let isMoving = moving == item.id
+                        let isMoving = move.id == item.id
                         RotationTile(item: item, landed: undoBin.landed == item.id) {
                             // Let go after a move: not a tap.
                             if !justMoved { open(item) }
@@ -161,11 +162,13 @@ struct RotationShelf: View {
                             .id(item.id)
                             .scaleEffect(isMoving ? 1.06 : 1)
                             .shadow(color: .black.opacity(isMoving ? 0.18 : 0), radius: 12, y: 6)
-                            .offset(x: isMoving ? travel - taken : 0)
+                            // Where the finger is, less the places it has
+                            // already moved by, in this layout's own order.
+                            .offset(x: isMoving ? move.travel - CGFloat(index - move.start) * move.step : 0)
                             .zIndex(isMoving ? 1 : 0)
                             .animation(.snappy, value: isMoving)
                             .gesture(HoldToMove(isEnabled: reorder != nil) { x in
-                                moved(item, in: shownPlaces, by: x)
+                                held(item.id, at: x)
                             })
                             .modifier(Reorderable(
                                 item: item,
@@ -185,7 +188,34 @@ struct RotationShelf: View {
             .contentMargins(.horizontal, 20, for: .scrollContent)
             .scrollIndicators(.hidden)
             .scrollClipDisabled()
-            .scrollDisabled(moving != nil)
+            .scrollDisabled(move.id != nil)
+            .scrollPosition($scroll)
+            .onScrollGeometryChange(for: ShelfMove.Geometry.self) { geometry in
+                ShelfMove.Geometry(
+                    offset: geometry.contentOffset.x,
+                    range: -geometry.contentInsets.leading
+                        ... max(-geometry.contentInsets.leading,
+                                geometry.contentSize.width + geometry.contentInsets.trailing - geometry.containerSize.width)
+                )
+            } action: { _, now in
+                // Its own scrolling is already counted.
+                if move.id == nil { move.scroll = now.offset }
+                move.scrollRange = now.range
+            }
+            .onGeometryChange(for: ClosedRange<CGFloat>.self) { proxy in
+                let frame = proxy.frame(in: .global)
+                return frame.minX...frame.maxX
+            } action: { move.edges = $0 }
+            // The order as it is now, for a hold that began before it.
+            .onChange(of: places.prefix(Self.shown).map(\.id), initial: true) { _, ids in
+                move.order = ids
+            }
+            .onChange(of: typeSize, initial: true) { _, size in
+                move.step = TileSize.width(size) + 10
+            }
+            .onChange(of: reorder == nil, initial: true) { _, _ in
+                move.reorder = reorder
+            }
             // Let go past the tiles: a place from To Try goes in first.
             .onDrop(of: [.text], delegate: ShelfDrop(target: nil, reorder: nil, keep: keep))
             // Just kept: newest first, so it's the first tile. Bring
@@ -282,13 +312,8 @@ private struct ShelfDrop: DropDelegate {
 /// scrolling.
 private struct HoldToMove: UIGestureRecognizerRepresentable {
     var isEnabled: Bool
-    /// How far across the screen the finger has gone since the hold; nil
-    /// when it lifts.
+    /// Where the finger is across the screen; nil when it lifts.
     let changed: (CGFloat?) -> Void
-
-    final class Coordinator { var start: CGFloat = 0 }
-
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
 
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let hold = UILongPressGestureRecognizer()
@@ -301,16 +326,87 @@ private struct HoldToMove: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-        let x = recognizer.location(in: nil).x
         switch recognizer.state {
-        case .began:
-            context.coordinator.start = x
-            changed(0)
-        case .changed:
-            changed(x - context.coordinator.start)
+        case .began, .changed:
+            changed(recognizer.location(in: nil).x)
         default:
             changed(nil)
         }
+    }
+}
+
+/// A tile being moved along the shelf. Its place is worked out from where
+/// it started and how far it has gone, against the order as it is now, so
+/// a swap never undoes the one before it however the updates interleave.
+@Observable
+final class ShelfMove {
+    struct Geometry: Equatable {
+        var offset: CGFloat
+        var range: ClosedRange<CGFloat>
+    }
+
+    private(set) var id: UUID?
+    /// Its place when the hold began.
+    private(set) var start = 0
+    @ObservationIgnored private var fingerStart: CGFloat = 0
+    @ObservationIgnored private var scrollStart: CGFloat = 0
+    var finger: CGFloat = 0
+    /// The shelf's scroll, and how far it can go.
+    var scroll: CGFloat = 0
+    @ObservationIgnored var scrollRange: ClosedRange<CGFloat> = 0...0
+    /// The shelf's left and right edges on screen.
+    @ObservationIgnored var edges: ClosedRange<CGFloat> = 0...0
+    /// The shown places, in their order now, and one tile's stride.
+    @ObservationIgnored var order: [UUID] = []
+    @ObservationIgnored var step: CGFloat = 146
+    @ObservationIgnored var reorder: ((UUID, UUID) -> Void)?
+
+    /// How far along the shelf the tile has been carried, finger and
+    /// scroll together.
+    var travel: CGFloat { finger - fingerStart + scroll - scrollStart }
+
+    /// Starts a move; false if the place isn't on the shelf to move.
+    func begin(_ id: UUID, at x: CGFloat) -> Bool {
+        guard reorder != nil, let index = order.firstIndex(of: id) else { return false }
+        start = index
+        fingerStart = x
+        finger = x
+        scrollStart = scroll
+        self.id = id
+        return true
+    }
+
+    /// Puts the tile in the place it's over, if that's a new one.
+    func settle() {
+        guard let id, let reorder, let now = order.firstIndex(of: id) else { return }
+        let target = min(max(start + Int((travel / step).rounded()), 0), order.count - 1)
+        guard target != now else { return }
+        let over = order[target]
+        // Ahead of the view: the next update may land before it redraws.
+        order.remove(at: now)
+        order.insert(id, at: target)
+        withAnimation(.snappy) { reorder(id, over) }
+    }
+
+    func end() {
+        id = nil
+        fingerStart = 0
+        scrollStart = 0
+        finger = 0
+    }
+
+    /// Points a frame to scroll: within 64 of the edge the finger has been
+    /// carrying the tile toward, up to 9 a frame the closer it gets; 0
+    /// elsewhere, and for a tile only held where it already sat by an edge.
+    var edgeSpeed: CGFloat {
+        guard id != nil, edges.upperBound > edges.lowerBound else { return 0 }
+        let zone: CGFloat = 64
+        let carried = finger - fingerStart
+        let left = finger - edges.lowerBound
+        let right = edges.upperBound - finger
+        if carried < -24, left < zone { return -9 * (1 - max(left, 0) / zone) }
+        if carried > 24, right < zone { return 9 * (1 - max(right, 0) / zone) }
+        return 0
     }
 }
 
