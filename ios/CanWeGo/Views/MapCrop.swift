@@ -16,7 +16,7 @@ struct MapCrop: View {
     let pin: Color
 
     @Environment(\.displayScale) private var scale
-    @State private var shot: MapCrop.Shot?
+    @State private var shot: MapStill.Shot?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -36,15 +36,118 @@ struct MapCrop: View {
         }
         .frame(width: size.width, height: size.height)
         .animation(.easeOut(duration: 0.25), value: shot?.image)
-        .task(id: key) { shot = await Self.shot(lat: lat, lng: lng, size: size, dark: dark, scale: scale) }
+        .task(id: request) {
+            let next = await MapStill.shot(request, scale: scale)
+            if !Task.isCancelled { shot = next }
+        }
         .accessibilityHidden(true)
     }
 
-    private var key: String { Self.key(lat: lat, lng: lng, size: size, dark: dark) }
+    // About four streets across; the centre dropped so the spot sits high
+    // in the tile.
+    private var request: MapStill.Request {
+        MapStill.Request(lat: lat, lng: lng, size: size, across: 0.006, raise: 0.17, dark: dark)
+    }
+}
 
+/// The drawer's map, as a still in the theme's colour: the colour is
+/// painted into the picture's own pixels, so nothing is blended over a
+/// live map on screen (which some phones draw as a blank panel). It
+/// leans towards the ink so it stands off the drawer, lighter on a dark
+/// theme and darker on a light one. Tapping it opens the maps app, so it
+/// never needed to move.
+struct ThemedMap: View {
+    let lat: Double
+    let lng: Double
+    let height: CGFloat
+    /// Degrees of latitude it shows top to bottom.
+    let across: Double
+    /// The spot's mark.
+    let spot: UIImage
+
+    @Environment(\.displayScale) private var scale
+    @State private var width: CGFloat = 0
+    @State private var shot: MapStill.Shot?
+
+    /// How far the map leans towards the ink. A light theme's map starts
+    /// out nearly white, so it has further to go.
+    @MainActor static var lift: Double { AppBackground.theme.isLight ? 0.38 : 0.12 }
+
+    var body: some View {
+        Rectangle()
+            // What it settles to, while the picture is drawn.
+            .fill(AppBackground.base.mix(with: AppBackground.ink, by: Self.lift))
+            .overlay(alignment: .topLeading) {
+                if let shot {
+                    ZStack(alignment: .topLeading) {
+                        Image(uiImage: shot.image)
+                            .resizable()
+                        Image(uiImage: spot)
+                            .position(shot.spot)
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .frame(height: height)
+            .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { width = $0 }
+            .animation(.easeOut(duration: 0.25), value: shot?.image)
+            .task(id: request) {
+                guard let request else { return }
+                // A drawer measures narrow while it opens; a still for that
+                // width can land after the full one, so it gives way.
+                let next = await MapStill.shot(request, scale: scale)
+                if !Task.isCancelled { shot = next }
+            }
+    }
+
+    private var request: MapStill.Request? {
+        guard width > 0 else { return nil }
+        let ink = UIColor(AppBackground.ink).withAlphaComponent(Self.lift)
+        return MapStill.Request(
+            lat: lat, lng: lng, size: CGSize(width: width, height: height), across: across, raise: 0,
+            dark: !AppBackground.theme.isLight,
+            tint: UIColor(AppBackground.base), wash: ink
+        )
+    }
+}
+
+/// Map stills, made once per place, size and look and kept while the app
+/// runs.
+enum MapStill {
     struct Shot {
         let image: UIImage
         let spot: CGPoint
+    }
+
+    struct Request: Hashable {
+        let lat: Double
+        let lng: Double
+        let size: CGSize
+        /// Degrees of latitude top to bottom.
+        let across: Double
+        /// How far above the middle the spot sits, as a share of the height.
+        let raise: Double
+        let dark: Bool
+        /// Painted over in this colour's hue, keeping the map's own light
+        /// and shade.
+        var tint: UIColor?
+        /// Then laid over the whole picture.
+        var wash: UIColor?
+
+        var key: NSString {
+            let colours = [tint, wash].map { $0.map(Self.hex) ?? "-" }.joined(separator: ",")
+            return String(
+                format: "%.5f,%.5f,%.0fx%.0f,%.4f,%.2f,%d,%@",
+                lat, lng, size.width, size.height, across, raise, dark ? 1 : 0, colours
+            ) as NSString
+        }
+
+        private static func hex(_ c: UIColor) -> String {
+            var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+            c.getRed(&r, green: &g, blue: &b, alpha: &a)
+            return String(format: "%02x%02x%02x%02x", Int(r * 255), Int(g * 255), Int(b * 255), Int(a * 255))
+        }
     }
 
     private static let cache = NSCache<NSString, Box>()
@@ -53,21 +156,22 @@ struct MapCrop: View {
         init(_ shot: Shot) { self.shot = shot }
     }
 
-    private static func key(lat: Double, lng: Double, size: CGSize, dark: Bool) -> String {
-        String(format: "%.5f,%.5f,%.0fx%.0f,%d", lat, lng, size.width, size.height, dark ? 1 : 0)
-    }
-
     @MainActor
-    private static func shot(lat: Double, lng: Double, size: CGSize, dark: Bool, scale: CGFloat) async -> Shot? {
-        let key = key(lat: lat, lng: lng, size: size, dark: dark) as NSString
+    static func shot(_ request: Request, scale: CGFloat) async -> Shot? {
+        let key = request.key
         if let hit = cache.object(forKey: key) { return hit.shot }
+        let size = request.size
         guard size.width > 0, size.height > 0 else { return nil }
 
-        // About four streets across; the centre dropped so the spot sits
-        // high in the tile.
-        let span = MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006 * size.width / size.height)
-        let spot = CLLocationCoordinate2D(latitude: lat, longitude: lng)
-        let centre = CLLocationCoordinate2D(latitude: lat - span.latitudeDelta * 0.17, longitude: lng)
+        let span = MKCoordinateSpan(
+            latitudeDelta: request.across,
+            longitudeDelta: request.across * size.width / size.height
+        )
+        let spot = CLLocationCoordinate2D(latitude: request.lat, longitude: request.lng)
+        let centre = CLLocationCoordinate2D(
+            latitude: request.lat - span.latitudeDelta * request.raise,
+            longitude: request.lng
+        )
 
         let options = MKMapSnapshotter.Options()
         options.region = MKCoordinateRegion(center: centre, span: span)
@@ -76,10 +180,34 @@ struct MapCrop: View {
         options.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
         options.pointOfInterestFilter = .excludingAll
         options.showsBuildings = false
-        options.traitCollection = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
+        options.traitCollection = UITraitCollection(userInterfaceStyle: request.dark ? .dark : .light)
 
         guard let snapshot = try? await MKMapSnapshotter(options: options).start() else { return nil }
-        let shot = Shot(image: snapshot.image, spot: snapshot.point(for: spot))
+        var image = snapshot.image
+        if request.tint != nil || request.wash != nil {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = image.scale
+            format.opaque = true
+            let raw = image
+            image = UIGraphicsImageRenderer(size: raw.size, format: format).image { context in
+                // The CoreGraphics fill: the renderer's own fill paints over
+                // in copy mode, whatever blend is set.
+                let cg = context.cgContext
+                let bounds = CGRect(origin: .zero, size: raw.size)
+                raw.draw(in: bounds)
+                if let tint = request.tint {
+                    cg.setBlendMode(.color)
+                    cg.setFillColor(tint.cgColor)
+                    cg.fill(bounds)
+                }
+                if let wash = request.wash {
+                    cg.setBlendMode(.normal)
+                    cg.setFillColor(wash.cgColor)
+                    cg.fill(bounds)
+                }
+            }
+        }
+        let shot = Shot(image: image, spot: snapshot.point(for: spot))
         cache.setObject(Box(shot), forKey: key)
         return shot
     }

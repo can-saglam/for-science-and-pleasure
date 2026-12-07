@@ -935,15 +935,6 @@ struct PlaceMap: View {
     /// Degrees across: the few streets the map shows.
     fileprivate static let span = 0.012
 
-    /// How far the map leans towards the ink, off the drawer behind it. A
-    /// light theme's map starts out nearly white, so it has further to go.
-    @MainActor fileprivate static var lift: Double { AppBackground.theme.isLight ? 0.38 : 0.12 }
-
-    /// Flat and muted with nothing else marked: just the streets round it.
-    fileprivate static let style = MapStyle.standard(
-        elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false
-    )
-
     /// The spot: a dot in the theme's ink with a soft ring round it.
     @MainActor fileprivate static var spot: UIImage {
         let ink = UIColor(AppBackground.ink)
@@ -965,34 +956,11 @@ struct PlaceMap: View {
                         title: item.venue ?? item.title
                     )
                 } else {
-                    Map(initialPosition: .region(.init(
-                        center: coord,
-                        span: .init(latitudeDelta: Self.span, longitudeDelta: Self.span)
-                    ))) {
-                        Annotation(item.venue ?? item.title, coordinate: coord) {
-                            Image(uiImage: PlaceMap.spot)
-                        }
-                        .annotationTitles(.hidden)
-                    }
-                    .mapStyle(PlaceMap.style)
+                    ThemedMap(lat: lat, lng: lng, height: 190, across: Self.span, spot: PlaceMap.spot)
                 }
             }
             .frame(height: 190)
             .allowsHitTesting(false)
-            // The map takes the theme's colour and keeps its own light and
-            // shade, a step towards the ink so it stands off the drawer
-            // (lighter on a dark theme, darker on a light one).
-            .overlay {
-                Rectangle()
-                    .fill(AppBackground.base)
-                    .blendMode(.color)
-                    .allowsHitTesting(false)
-            }
-            .overlay {
-                Rectangle()
-                    .fill(AppBackground.ink.opacity(PlaceMap.lift))
-                    .allowsHitTesting(false)
-            }
             .overlay(alignment: .bottomTrailing) {
                 Label("Open in \(TransportApp.current.name)", systemImage: "arrow.up.right")
                     .font(.caption.weight(.medium))
