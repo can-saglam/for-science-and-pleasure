@@ -935,6 +935,10 @@ struct PlaceMap: View {
     /// Degrees across: the few streets the map shows.
     fileprivate static let span = 0.012
 
+    /// How far the map leans towards the ink, off the drawer behind it. A
+    /// light theme's map starts out nearly white, so it has further to go.
+    @MainActor fileprivate static var lift: Double { AppBackground.theme.isLight ? 0.38 : 0.12 }
+
     /// Flat and muted with nothing else marked: just the streets round it.
     fileprivate static let style = MapStyle.standard(
         elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false
@@ -976,11 +980,18 @@ struct PlaceMap: View {
             .frame(height: 190)
             .allowsHitTesting(false)
             // The map takes the theme's colour and keeps its own light and
-            // shade, then melts into the drawer at its edges.
+            // shade, a step towards the ink so it stands off the drawer
+            // (lighter on a dark theme, darker on a light one), then melts
+            // into the drawer at its edges.
             .overlay {
                 Rectangle()
                     .fill(AppBackground.base)
                     .blendMode(.color)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                Rectangle()
+                    .fill(AppBackground.ink.opacity(PlaceMap.lift))
                     .allowsHitTesting(false)
             }
             .overlay {
