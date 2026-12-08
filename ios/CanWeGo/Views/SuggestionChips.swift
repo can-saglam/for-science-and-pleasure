@@ -9,10 +9,10 @@ struct SuggestionChips: View {
     var finding: String? = nil
 
     var body: some View {
-        PickStrip {
-            if let finding { FindingChip(city: finding) }
+        PickStrip(spacing: 10) {
+            if let finding { FindingChip(city: finding, tile: true) }
             ForEach(picks) { s in
-                PickChip(pick: s, wide: true, hint: "Adds it to your list") { Self.open(s) }
+                PickChip(pick: s, tile: true, hint: "Adds it to your list") { Self.open(s) }
             }
         }
     }
@@ -24,37 +24,63 @@ struct SuggestionChips: View {
 }
 
 /// Where a new city's events will be, while they're searched for: a chip
-/// the size of the others, so the row doesn't look empty or broken, and
-/// takes its place when they arrive.
+/// (or tile) the size of the others, so the row doesn't look empty or
+/// broken, and takes its place when they arrive.
 struct FindingChip: View {
     let city: String
+    var tile = false
 
     @ScaledMetric(relativeTo: .subheadline) private var side: CGFloat = 72
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Radius.card, style: .continuous) }
 
     var body: some View {
-        HStack(spacing: 11) {
-            ProgressView()
-                .controlSize(.small)
-                .tint(AppBackground.secondaryInk)
-                .frame(width: side * 0.5)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Finding what\u{2019}s on in \(city)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(AppBackground.ink)
-                Text("Takes a minute or two")
-                    .font(.caption)
-                    .foregroundStyle(AppBackground.secondaryInk)
+        Group {
+            if tile {
+                VStack(alignment: .leading, spacing: 3) {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(AppBackground.secondaryInk)
+                        .frame(maxHeight: .infinity, alignment: .center)
+                        .frame(maxWidth: .infinity)
+                    Text("Finding what\u{2019}s on in \(city)")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(AppBackground.ink)
+                        .lineLimit(3)
+                    Text("Takes a minute or two")
+                        .font(.footnote)
+                        .foregroundStyle(AppBackground.secondaryInk)
+                        .lineLimit(2)
+                }
+                .padding(12)
+                .frame(width: TileSize.width(typeSize), alignment: .leading)
+                .frame(minHeight: TileSize.height, maxHeight: .infinity)
+            } else {
+                HStack(spacing: 11) {
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(AppBackground.secondaryInk)
+                        .frame(width: side * 0.5)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Finding what\u{2019}s on in \(city)")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppBackground.ink)
+                        Text("Takes a minute or two")
+                            .font(.caption)
+                            .foregroundStyle(AppBackground.secondaryInk)
+                    }
+                    .lineLimit(1)
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, 14)
+                .frame(minHeight: side)
+                .frame(maxWidth: 300, alignment: .leading)
             }
-            .lineLimit(1)
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 14)
-        .frame(minHeight: side)
-        .frame(maxWidth: 300, alignment: .leading)
-        .background(AppBackground.fill, in: .rect(cornerRadius: Radius.card, style: .continuous))
+        .background(AppBackground.fill, in: shape)
         .overlay {
-            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .strokeBorder(AppBackground.ink.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            shape.strokeBorder(AppBackground.ink.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Finding what\u{2019}s on in \(city). Takes a minute or two.")
@@ -62,13 +88,16 @@ struct FindingChip: View {
 }
 
 /// One row of picks that scrolls sideways, chip by chip, and runs on past
-/// its container to the screen's edges.
+/// its container to the screen's edges. Every chip takes the tallest
+/// one's height, so a row of tiles lines up top and bottom.
 struct PickStrip<Content: View>: View {
+    var spacing: CGFloat = 8
     @ViewBuilder let content: () -> Content
 
     var body: some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 8) { content() }
+            HStack(spacing: spacing) { content() }
+                .fixedSize(horizontal: false, vertical: true)
                 .scrollTargetLayout()
         }
         .scrollIndicators(.hidden)
@@ -77,40 +106,24 @@ struct PickStrip<Content: View>: View {
     }
 }
 
-/// A wide chip takes the strip's width less the gap between chips, so the
-/// next one starts where the cards above end and only peeks in. A strip
-/// wider than any iPhone's (iPhone Duo open, either way up) shows two.
-private struct StripWidth: ViewModifier {
-    let on: Bool
-
-    func body(content: Content) -> some View {
-        if on {
-            content.containerRelativeFrame(.horizontal) { width, _ in
-                width > 560 ? (width - 8) / 2 : width - 8
-            }
-        } else {
-            content
-        }
-    }
-}
-
-/// One city pick as a small card: its picture melting in from the left
-/// edge the way a saved card's does from the right, the title, when and
-/// where, then what it is (or, wide, what it's like). Tinted from the
-/// picture's colour, like a card.
+/// One city pick. As a chip (the first-save page's): its picture melting
+/// in from the left edge the way a saved card's does from the right, the
+/// title, when and where, then what it is. As a tile (Trending in): the In
+/// rotation shelf's card, in the picture's own colours, with the name at
+/// its foot. Tinted from the picture's colour, like a card.
 /// Ticked, it takes an ink outline and a check over the picture.
 struct PickChip: View {
     let pick: ParseClient.Suggestion
     var on = false
-    /// The library's version: as wide as the cards above, less the gap,
-    /// with the pick's one-line description under when and where.
-    var wide = false
+    /// The trending version: a tile the size of the In rotation shelf's.
+    var tile = false
     let hint: String
     let action: () -> Void
 
     /// The chip's height, and where the text starts: the photo stays
     /// sharp across about this much before it fades under the text.
     @ScaledMetric(relativeTo: .subheadline) private var side: CGFloat = 72
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var photo: (sharp: UIImage, blurred: UIImage)?
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Radius.card, style: .continuous) }
@@ -126,6 +139,14 @@ struct PickChip: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    /// A tile's one line: an event's dates, a place's area, else what it is.
+    private var tileDetail: String? {
+        let first = pick.kind == Item.Kind.event
+            ? Suggestions.when(pick) ?? Suggestions.shared.whereText(pick)
+            : Suggestions.shared.whereText(pick)
+        return first ?? kindLabel
+    }
+
     /// "Festival", "Restaurant": the same word as a filter chip. Absent
     /// on a pick stored before this line existed.
     private var kindLabel: String? {
@@ -139,10 +160,12 @@ struct PickChip: View {
         return about
     }
 
-    init(pick: ParseClient.Suggestion, on: Bool = false, wide: Bool = false, hint: String, action: @escaping () -> Void) {
+    private var glyph: String { pick.kind == Item.Kind.event ? "ticket" : "mappin.and.ellipse" }
+
+    init(pick: ParseClient.Suggestion, on: Bool = false, tile: Bool = false, hint: String, action: @escaping () -> Void) {
         self.pick = pick
         self.on = on
-        self.wide = wide
+        self.tile = tile
         self.hint = hint
         self.action = action
         if let url = pick.image.flatMap(URL.init(string:)), let sharp = ImageStore.cached(url) {
@@ -155,44 +178,9 @@ struct PickChip: View {
             Haptics.tap()
             action()
         } label: {
-            HStack(spacing: 0) {
-                picture
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(pick.shortTitle ?? pick.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppBackground.ink)
-                    if let detail {
-                        Text(detail)
-                            .font(.caption)
-                            .foregroundStyle(AppBackground.secondaryInk)
-                    }
-                    if wide, let about {
-                        Text(about)
-                            .font(.caption)
-                            .foregroundStyle(AppBackground.ink.opacity(0.85))
-                            .lineLimit(2, reservesSpace: true)
-                            .padding(.top, 3)
-                    } else if let kindLabel {
-                        Text(kindLabel)
-                            .font(.caption.weight(.medium))
-                            .foregroundStyle(AppBackground.ink)
-                    }
-                }
-                .lineLimit(1)
-                .padding(.trailing, 14)
-                .padding(.vertical, wide ? 12 : 0)
+            Group {
+                if tile { tileLabel } else { chipLabel }
             }
-            .frame(minHeight: side)
-            .frame(maxWidth: wide ? .infinity : 300, alignment: .leading)
-            .background(alignment: .leading) {
-                if let photo {
-                    MeltLayers(sharp: photo.sharp, blurred: photo.blurred, cardBackground: tint, width: meltWidth, photoLeading: true)
-                        .frame(width: meltWidth)
-                        .accessibilityHidden(true)
-                }
-            }
-            .background(tint, in: shape)
-            .clipShape(shape)
             .overlay {
                 shape.strokeBorder(on ? AppBackground.ink : ItemCard.border(accent), lineWidth: on ? 2 : 1)
             }
@@ -202,7 +190,6 @@ struct PickChip: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .modifier(StripWidth(on: wide))
         .animation(.easeInOut(duration: 0.2), value: on)
         .task(id: url) {
             guard let url, photo == nil, let pair = await ImageStore.meltPair(url) else { return }
@@ -217,6 +204,42 @@ struct PickChip: View {
 
     private var tint: Color { ItemCard.background(accent) }
 
+    // MARK: Chip
+
+    private var chipLabel: some View {
+        HStack(spacing: 0) {
+            picture
+            VStack(alignment: .leading, spacing: 2) {
+                Text(pick.shortTitle ?? pick.title)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppBackground.ink)
+                if let detail {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(AppBackground.secondaryInk)
+                }
+                if let kindLabel {
+                    Text(kindLabel)
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(AppBackground.ink)
+                }
+            }
+            .lineLimit(1)
+            .padding(.trailing, 14)
+        }
+        .frame(minHeight: side)
+        .frame(maxWidth: 300, alignment: .leading)
+        .background(alignment: .leading) {
+            if let photo {
+                MeltLayers(sharp: photo.sharp, blurred: photo.blurred, cardBackground: tint, width: meltWidth, photoLeading: true)
+                    .frame(width: meltWidth)
+                    .accessibilityHidden(true)
+            }
+        }
+        .background(tint, in: shape)
+        .clipShape(shape)
+    }
+
     /// The melt runs a little under the text, as a card's does, but is
     /// mostly washed out by the first letter so a poster's own lettering
     /// can't fight the title.
@@ -227,25 +250,87 @@ struct PickChip: View {
     private var picture: some View {
         ZStack {
             if photo == nil {
-                Image(systemName: pick.kind == Item.Kind.event ? "ticket" : "mappin.and.ellipse")
+                Image(systemName: glyph)
                     .font(.callout.weight(.semibold))
                     .foregroundStyle(AppBackground.secondaryInk)
             }
-            if on {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title3)
-                    .symbolRenderingMode(.palette)
-                    .foregroundStyle(AppBackground.base, AppBackground.ink)
-                    .transition(.scale.combined(with: .opacity))
-            }
+            if on { check }
         }
         .frame(width: photo == nil ? side * 0.8 : side + 8, height: side)
         .accessibilityHidden(true)
     }
 
+    private var check: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .font(.title3)
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(AppBackground.base, AppBackground.ink)
+            .transition(.scale.combined(with: .opacity))
+    }
+
+    // MARK: Tile
+
+    private var tileWidth: CGFloat { TileSize.width(typeSize) }
+
+    /// The shelf's poster, in colour: the photo fills the tile and melts
+    /// into the picture's own tint at the foot, where the name sits.
+    private var tileLabel: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(pick.shortTitle ?? pick.title)
+                .font(.display(.small))
+                .foregroundStyle(AppBackground.ink)
+                .lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+                .multilineTextAlignment(.leading)
+            if let tileDetail {
+                Text(tileDetail)
+                    .font(.footnote)
+                    .foregroundStyle(AppBackground.secondaryInk)
+                    .lineLimit(1)
+            }
+        }
+        .padding(12)
+        .frame(width: tileWidth, alignment: .bottomLeading)
+        .frame(minHeight: TileSize.height, maxHeight: .infinity, alignment: .bottom)
+        .background {
+            ZStack {
+                tint
+                tilePhoto
+                    .frame(width: tileWidth)
+                    .clipped()
+                LinearGradient(
+                    stops: [.init(color: tint.opacity(0), location: 0.32), .init(color: tint, location: 0.7)],
+                    startPoint: .top, endPoint: .bottom
+                )
+            }
+            .accessibilityHidden(true)
+        }
+        .clipShape(shape)
+        .overlay(alignment: .topLeading) {
+            if on { check.padding(8).accessibilityHidden(true) }
+        }
+    }
+
+    @ViewBuilder
+    private var tilePhoto: some View {
+        if let photo {
+            Image(uiImage: photo.sharp)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        } else {
+            // No picture: the ticket or pin where the photo's middle would be.
+            accent.opacity(0.35)
+                .overlay(alignment: .top) {
+                    Image(systemName: glyph)
+                        .font(.title3.weight(.semibold))
+                        .foregroundStyle(AppBackground.secondaryInk)
+                        .padding(.top, 40)
+                }
+        }
+    }
+
     /// "Pitchfork Music Festival London 2026, All over London, 2–8 Nov, Festival".
     private var spoken: String {
-        [pick.title, Suggestions.shared.whereText(pick), Suggestions.when(pick), kindLabel, wide ? about : nil]
+        [pick.title, Suggestions.shared.whereText(pick), Suggestions.when(pick), kindLabel, tile ? about : nil]
             .compactMap(\.self).joined(separator: ", ")
     }
 }

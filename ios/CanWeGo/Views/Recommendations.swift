@@ -15,7 +15,7 @@ struct Recommendations: View {
     /// The ticked picks' ids, when chips tick instead of opening.
     var ticked: Set<String>? = nil
     /// The library's look: "Trending in <city>" as a section header over
-    /// wide chips that say what each pick is like.
+    /// tiles the size of the In rotation shelf's.
     var trending = false
     let onPick: (ParseClient.Suggestion) -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -40,13 +40,13 @@ struct Recommendations: View {
                         .tracking(0.6)
                         .foregroundStyle(AppBackground.secondaryInk)
                 }
-                PickStrip {
-                    if finding { FindingChip(city: city) }
+                PickStrip(spacing: trending ? 10 : 8) {
+                    if finding { FindingChip(city: city, tile: trending) }
                     ForEach(picks) { pick in
                         PickChip(
                             pick: pick,
                             on: ticked?.contains(pick.id) == true,
-                            wide: trending,
+                            tile: trending,
                             hint: ticked == nil ? "Looks it up and makes the card" : "Saves it with your first saves"
                         ) { onPick(pick) }
                     }

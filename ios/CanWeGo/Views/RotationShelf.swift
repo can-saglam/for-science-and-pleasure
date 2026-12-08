@@ -150,8 +150,9 @@ private final class DragToken: NSItemProvider {
     deinit { onEnd?() }
 }
 
-/// The tile size, shared so the All tile lines up with the places.
-private enum TileSize {
+/// The tile size, shared so the All tile lines up with the places, and the
+/// city's trending picks are the same cards as the shelf's.
+enum TileSize {
     static let height: CGFloat = 164
     static func width(_ type: DynamicTypeSize) -> CGFloat { type.isAccessibilitySize ? 220 : 136 }
 }
