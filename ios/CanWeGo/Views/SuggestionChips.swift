@@ -288,6 +288,9 @@ struct PickChip: View {
                     .lineLimit(1)
             }
         }
+        // A soft glow in the tint behind the words, which the light wash
+        // alone can't keep readable on a bright photo.
+        .shadow(color: tint.opacity(0.9), radius: 8)
         .padding(12)
         .frame(width: tileWidth, alignment: .bottomLeading)
         .frame(minHeight: TileSize.height, maxHeight: .infinity, alignment: .bottom)
@@ -302,9 +305,9 @@ struct PickChip: View {
                 // covers the picture.
                 LinearGradient(
                     stops: [
-                        .init(color: tint.opacity(0), location: 0.45),
-                        .init(color: tint.opacity(0.6), location: 0.75),
-                        .init(color: tint.opacity(0.8), location: 1)
+                        .init(color: tint.opacity(0), location: 0.55),
+                        .init(color: tint.opacity(0.4), location: 0.8),
+                        .init(color: tint.opacity(0.6), location: 1)
                     ],
                     startPoint: .top, endPoint: .bottom
                 )
