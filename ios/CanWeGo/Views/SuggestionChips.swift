@@ -54,8 +54,8 @@ struct FindingChip: View {
                         .lineLimit(2)
                 }
                 .padding(12)
-                .frame(width: TileSize.width(typeSize), alignment: .leading)
-                .frame(minHeight: TileSize.height, maxHeight: .infinity)
+                .frame(width: PickChip.tileWidth(typeSize), alignment: .leading)
+                .frame(minHeight: PickChip.tileHeight, maxHeight: .infinity)
             } else {
                 HStack(spacing: 11) {
                     ProgressView()
@@ -270,7 +270,13 @@ struct PickChip: View {
 
     // MARK: Tile
 
-    private var tileWidth: CGFloat { TileSize.width(typeSize) }
+    private var tileWidth: CGFloat { Self.tileWidth(typeSize) }
+
+    /// Wider and taller than the shelf's tiles: the description needs the
+    /// room, and the photo keeps its top half. Two fit across an iPhone,
+    /// the second running off the edge.
+    static let tileHeight: CGFloat = 264
+    static func tileWidth(_ type: DynamicTypeSize) -> CGFloat { type.isAccessibilitySize ? 256 : 192 }
 
     /// The shelf's poster, in colour: the photo fills the tile and melts
     /// into the picture's own tint at the foot, where the name sits.
@@ -287,13 +293,21 @@ struct PickChip: View {
                     .foregroundStyle(AppBackground.secondaryInk)
                     .lineLimit(1)
             }
+            // What it's like, as the wide chips used to say: four lines at
+            // most, the same four on every tile so the row lines up.
+            Text(about ?? "")
+                .font(.caption)
+                .foregroundStyle(AppBackground.ink.opacity(0.85))
+                .lineLimit(4, reservesSpace: true)
+                .multilineTextAlignment(.leading)
+                .padding(.top, 3)
         }
         // A soft glow in the tint behind the words, which the light wash
         // alone can't keep readable on a bright photo.
         .shadow(color: tint.opacity(0.9), radius: 8)
         .padding(12)
         .frame(width: tileWidth, alignment: .bottomLeading)
-        .frame(minHeight: TileSize.height, maxHeight: .infinity, alignment: .bottom)
+        .frame(minHeight: Self.tileHeight, maxHeight: .infinity, alignment: .bottom)
         .background {
             ZStack {
                 tint
@@ -305,9 +319,10 @@ struct PickChip: View {
                 // covers the picture.
                 LinearGradient(
                     stops: [
-                        .init(color: tint.opacity(0), location: 0.42),
-                        .init(color: tint.opacity(0.7), location: 0.74),
-                        .init(color: tint.opacity(0.85), location: 1)
+                        .init(color: tint.opacity(0), location: 0.3),
+                        .init(color: tint.opacity(0.75), location: 0.52),
+                        .init(color: tint.opacity(0.92), location: 0.68),
+                        .init(color: tint.opacity(0.92), location: 1)
                     ],
                     startPoint: .top, endPoint: .bottom
                 )
