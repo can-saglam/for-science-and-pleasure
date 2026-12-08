@@ -297,8 +297,15 @@ struct PickChip: View {
                 tilePhoto
                     .frame(width: tileWidth)
                     .clipped()
+                // Lighter than the shelf's: the photo is the point here, so
+                // the tint only gathers under the words, and never quite
+                // covers the picture.
                 LinearGradient(
-                    stops: [.init(color: tint.opacity(0), location: 0.32), .init(color: tint, location: 0.7)],
+                    stops: [
+                        .init(color: tint.opacity(0), location: 0.45),
+                        .init(color: tint.opacity(0.6), location: 0.75),
+                        .init(color: tint.opacity(0.8), location: 1)
+                    ],
                     startPoint: .top, endPoint: .bottom
                 )
             }
