@@ -305,9 +305,9 @@ struct PickChip: View {
                 // covers the picture.
                 LinearGradient(
                     stops: [
-                        .init(color: tint.opacity(0), location: 0.55),
-                        .init(color: tint.opacity(0.4), location: 0.8),
-                        .init(color: tint.opacity(0.6), location: 1)
+                        .init(color: tint.opacity(0), location: 0.42),
+                        .init(color: tint.opacity(0.7), location: 0.74),
+                        .init(color: tint.opacity(0.85), location: 1)
                     ],
                     startPoint: .top, endPoint: .bottom
                 )
