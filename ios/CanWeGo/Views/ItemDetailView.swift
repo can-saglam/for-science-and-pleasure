@@ -926,9 +926,8 @@ private struct LeadingFade: ViewModifier {
 /// drawer and the capture drawer; nothing for a save without a location.
 struct PlaceMap: View {
     let item: Item
-    /// Found a moment ago (the capture drawer): the map opens on the
-    /// neighbourhood, eases down to the street, and the pin lands once
-    /// it's there. Reduce Motion gets it as it will stay.
+    /// Found a moment ago (the capture drawer): the spot drops in once
+    /// the map is drawn. Reduce Motion gets it as it will stay.
     var arrives = false
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -949,17 +948,10 @@ struct PlaceMap: View {
 
     var body: some View {
         if let lat = item.lat, let lng = item.lng {
-            let coord = CLLocationCoordinate2D(latitude: lat, longitude: lng)
-            Group {
-                if arrives, !reduceMotion {
-                    ArrivingMap(
-                        coordinate: coord,
-                        title: item.venue ?? item.title
-                    )
-                } else {
-                    ThemedMap(lat: lat, lng: lng, height: 190, across: Self.span, spot: PlaceMap.spot)
-                }
-            }
+            ThemedMap(
+                lat: lat, lng: lng, height: 190, across: Self.span, spot: PlaceMap.spot,
+                drops: arrives && !reduceMotion
+            )
             .frame(height: 190)
             .allowsHitTesting(false)
             .overlay(alignment: .bottomTrailing) {
@@ -988,104 +980,6 @@ struct PlaceMap: View {
                 : "Open in \(TransportApp.current.name)")
             .accessibilityAddTraits(item.directionsURL == nil ? [] : .isButton)
         }
-    }
-}
-
-/// `PlaceMap` arriving. SwiftUI's `Map` moves its camera at its own pace
-/// and adds a marker without ceremony; the map view underneath can take
-/// as long over the move as it's told, and its marker can be dropped in.
-/// Once it has settled it's the same picture `Map` draws.
-private struct ArrivingMap: UIViewRepresentable {
-    let coordinate: CLLocationCoordinate2D
-    let title: String
-
-    /// How much more of the neighbourhood it opens on. Small enough that
-    /// the streets it ends on are already drawn when it gets there.
-    private static let wider = 2.4
-
-    func makeCoordinator() -> Coordinator { Coordinator(spot: PlaceMap.spot) }
-
-    func makeUIView(context: Context) -> ArrivingMapView {
-        let map = ArrivingMapView()
-        map.delegate = context.coordinator
-        map.isUserInteractionEnabled = false
-        map.preferredConfiguration = MKStandardMapConfiguration(elevationStyle: .flat, emphasisStyle: .muted)
-        map.pointOfInterestFilter = .excludingAll
-        map.showsTraffic = false
-        map.register(MKAnnotationView.self, forAnnotationViewWithReuseIdentifier: Coordinator.pin)
-        let place = MKPointAnnotation()
-        place.coordinate = coordinate
-        place.title = title
-        map.arrive(
-            from: region(across: PlaceMap.span * Self.wider),
-            to: region(across: PlaceMap.span),
-            at: place
-        )
-        return map
-    }
-
-    func updateUIView(_ map: ArrivingMapView, context: Context) {}
-
-    private func region(across span: Double) -> MKCoordinateRegion {
-        MKCoordinateRegion(center: coordinate, span: .init(latitudeDelta: span, longitudeDelta: span))
-    }
-
-    final class Coordinator: NSObject, MKMapViewDelegate {
-        static let pin = "pin"
-        private let spot: UIImage
-
-        init(spot: UIImage) {
-            self.spot = spot
-        }
-
-        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-            let view = mapView.dequeueReusableAnnotationView(withIdentifier: Self.pin, for: annotation)
-            view.image = spot
-            return view
-        }
-
-        /// The pin comes down from just above and lands with a small
-        /// bounce. (`animatesWhenAdded` only fades it in.)
-        func mapView(_ mapView: MKMapView, didAdd views: [MKAnnotationView]) {
-            for view in views {
-                view.alpha = 0
-                view.transform = CGAffineTransform(translationX: 0, y: -34)
-                UIView.animate(withDuration: 0.15) { view.alpha = 1 }
-                UIView.animate(
-                    withDuration: 0.6, delay: 0,
-                    usingSpringWithDamping: 0.5, initialSpringVelocity: 0
-                ) {
-                    view.transform = .identity
-                }
-            }
-        }
-    }
-}
-
-/// A map view that makes its entrance once it has a size: a region set
-/// on a view with no bounds yet has nothing to fit itself to, and nothing
-/// animates before the view is on screen.
-final class ArrivingMapView: MKMapView {
-    private var entrance: (() -> Void)?
-
-    func arrive(from wide: MKCoordinateRegion, to close: MKCoordinateRegion, at place: MKPointAnnotation) {
-        entrance = { [weak self] in
-            guard let self else { return }
-            setRegion(wide, animated: false)
-            // A beat for the tile to fade in before anything moves.
-            UIView.animate(withDuration: 0.9, delay: 0.3, options: [.curveEaseInOut]) {
-                self.setRegion(close, animated: true)
-            } completion: { _ in
-                self.addAnnotation(place)
-            }
-        }
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        guard window != nil, bounds.width > 0, let entrance else { return }
-        self.entrance = nil
-        entrance()
     }
 }
 

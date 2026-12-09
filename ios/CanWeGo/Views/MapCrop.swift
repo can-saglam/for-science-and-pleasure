@@ -64,10 +64,14 @@ struct ThemedMap: View {
     let across: Double
     /// The spot's mark.
     let spot: UIImage
+    /// Found a moment ago: the mark comes down from just above once the
+    /// map is drawn and lands with a small bounce.
+    var drops = false
 
     @Environment(\.displayScale) private var scale
     @State private var width: CGFloat = 0
     @State private var shot: MapStill.Shot?
+    @State private var landed = false
 
     /// How far the map leans towards the ink. A light theme's map starts
     /// out nearly white, so it has further to go.
@@ -83,6 +87,10 @@ struct ThemedMap: View {
                         Image(uiImage: shot.image)
                             .resizable()
                         Image(uiImage: spot)
+                            .opacity(landed || !drops ? 1 : 0)
+                            .animation(.easeOut(duration: 0.15), value: landed)
+                            .offset(y: landed || !drops ? 0 : -34)
+                            .animation(.spring(duration: 0.6, bounce: 0.5), value: landed)
                             .position(shot.spot)
                     }
                     .transition(.opacity)
@@ -98,6 +106,12 @@ struct ThemedMap: View {
                 // width can land after the full one, so it gives way.
                 let next = await MapStill.shot(request, scale: scale)
                 if !Task.isCancelled { shot = next }
+            }
+            .task(id: shot != nil) {
+                guard drops, shot != nil, !landed else { return }
+                // A beat for the map to fade in before the mark comes down.
+                try? await Task.sleep(for: .milliseconds(350))
+                if !Task.isCancelled { landed = true }
             }
     }
 
