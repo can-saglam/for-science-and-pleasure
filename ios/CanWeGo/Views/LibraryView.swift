@@ -748,8 +748,9 @@ struct LibraryView: View {
             }
             .keptVisible(.high)
         }
-        // Nothing to pin, no map; on the map, always the way back.
-        if mode.showMap || visible.contains(where: { $0.coordinate != nil }) {
+        // Nothing to pin, no map; on the map, always the way back. The
+        // shelf's places count: the map pins them though the list doesn't.
+        if mode.showMap || (visible + inRotation).contains(where: { $0.coordinate != nil }) {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     Haptics.tap()
