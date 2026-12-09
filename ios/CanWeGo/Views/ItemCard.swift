@@ -159,6 +159,12 @@ struct ItemCard: View {
         return .title
     }
 
+    /// Nothing under the title: the date is centred beside it. On the
+    /// title's baseline the smaller type sat low in a one-line card.
+    private var titleAlone: Bool {
+        lastRow == .title && !(plan != nil && imageURL == nil)
+    }
+
     /// Beside a photo the pill sits in its bottom corner, past the text's
     /// usual 64 points of room: the last line gives up the rest.
     private func pillRoom(_ row: Row) -> CGFloat {
@@ -168,7 +174,7 @@ struct ItemCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 3 : 5) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: titleAlone ? .center : .firstTextBaseline, spacing: 10) {
                 Text(item.title)
                     .font(.display(compact ? .small : .card))
                     .multilineTextAlignment(.leading)
