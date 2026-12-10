@@ -966,6 +966,11 @@ private struct RotationTile: View {
         .overlay(alignment: .topLeading) {
             if let plan = item.planPillText { PlanTag(text: plan).padding(7) }
         }
+        // One picture, not a stack of layers: the shelf fading in, and the
+        // list's own fade as it opens the row, fade each layer of what's
+        // under them on its own, so the photo showed through the foot until
+        // the fade was over.
+        .drawingGroup()
         .contentShape(cardShape)
     }
 
