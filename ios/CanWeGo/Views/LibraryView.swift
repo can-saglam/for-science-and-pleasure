@@ -2,6 +2,7 @@ import CoreLocation
 import SwiftData
 import SwiftUI
 import TipKit
+import UniformTypeIdentifiers
 
 /// Map-or-list, shared by the Events and Places tabs: switch to the map on
 /// one and the other stays on the map, so geographic browsing carries
@@ -493,6 +494,34 @@ struct LibraryView: View {
             ids.insert(id, at: to)
             rotationOrder = ids.map(\.uuidString).joined(separator: ",")
         }
+    }
+
+    /// Nothing in rotation yet, on Places with no filter on: what the
+    /// folded shelf offers once it's opened. Places you've been to first,
+    /// most recent first, as they're the ones you'd go back to; then To try.
+    private var rotationCandidates: [Item] {
+        guard kind == Item.Kind.place, inRotation.isEmpty,
+              query.isEmpty, category == nil, area == nil, !openNow else { return [] }
+        return Array((been + visible).prefix(8))
+    }
+
+    /// A tile dragged off the shelf and let go in To try: out of rotation,
+    /// and where it was let go. One you've been to goes back to Archive.
+    private func takeBack(at index: Int) {
+        guard let id = ShelfDrag.shared.tile,
+              let item = library.first(where: { $0.id == id }), item.inRotation else { return }
+        ShelfDrag.shared.tile = nil
+        Haptics.tap()
+        withAnimation(.snappy) {
+            item.takeOutOfRotation()
+            if canReorder, !item.isDone {
+                var order = visible.filter { $0.id != id }
+                order.insert(item, at: min(max(index, 0), order.count))
+                for (i, place) in order.enumerated() { place.sortOrder = Double(i) }
+                try? context.save()
+            }
+        }
+        UndoBin.shared.land(id)
     }
 
     /// A place dragged up from To Try: kept, and put where it was let go.
@@ -1195,18 +1224,16 @@ struct LibraryView: View {
         }
 
         // Under the chips, so a filter narrows the shelf as well.
-        if !inRotation.isEmpty {
+        if !inRotation.isEmpty || !rotationCandidates.isEmpty {
             RotationShelf(
                 places: inRotation,
                 open: { selected = $0 },
                 showAll: { showingRotation = true },
                 reorder: nearMe ? nil : { moveInRotation($0, to: $1) },
-                keep: { keepDropped($0, at: nearMe ? nil : $1) }
+                keep: { keepDropped($0, at: nearMe ? nil : $1) },
+                candidates: rotationCandidates,
+                resolve: { id in library.first { $0.id == id } }
             )
-                .id(RotationShelf.row)
-                .listRowBackground(Color.clear)
-                .listRowSeparator(.hidden)
-                .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
             if !visible.isEmpty {
                 SectionHeader(title: "To try", count: visible.count)
                     .frame(minHeight: 44)
@@ -1329,6 +1356,8 @@ struct LibraryView: View {
             ItemCardRow(item: item) { selected = item }
         }
         .onMove(perform: canReorder ? move : nil)
+        // A tile off the shelf can come back down into the list.
+        .onInsert(of: [.plainText]) { index, _ in takeBack(at: index) }
     }
 
     // MARK: - Empty states

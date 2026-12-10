@@ -14,6 +14,11 @@ struct RotationShelf: View {
     /// Keeps a place dropped on the shelf from To Try, where it was let
     /// go (before the place it landed on), or first.
     var keep: ((UUID, UUID?) -> Void)?
+    /// With nothing kept yet: the places the shelf offers once it's opened.
+    var candidates: [Item] = []
+    /// Finds a place dropped on the shelf, so its tile is drawn as the card
+    /// lands rather than once the list has caught up.
+    var resolve: ((UUID) -> Item?)?
 
     static let shown = 10
     /// The shelf's row in the list, for scrolling a landing into view.
@@ -22,35 +27,150 @@ struct RotationShelf: View {
     @State private var undoBin = UndoBin.shared
     /// Folded or not, kept between launches: the shelf is the first thing
     /// on Places, and someone who folds it wants it to stay out of the way.
-    @AppStorage("rotationShelfOpen") private var isOpen = true
+    @AppStorage("rotationShelfOpen") private var savedOpen = true
+    /// Drawn from, so folding animates: a stored value changes outside the
+    /// animation it was set in.
+    @State private var isOpen = UserDefaults.standard.object(forKey: "rotationShelfOpen") as? Bool ?? true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
+    /// Nothing kept: the shelf waits folded, whatever `isOpen` says, and
+    /// opens on the places that could go on it.
+    @State private var emptyOpen = false
+    /// The place whose + was just tapped, while the others step back.
+    @State private var keeping: UUID?
+    @State private var keptBadgeGone = false
+    /// The kept place drawn over the shelf for the moment the shelf takes
+    /// over from the row it was picked in, so nothing blinks.
+    @State private var handoff: Item?
+    @State private var candidateScroll = ScrollPosition(edge: .leading)
+    /// A To Try place brought over the empty shelf: the heading lights up
+    /// to take it. Nothing moves while it's held, as the list can't animate
+    /// under a drag; the shelf opens on it once it's let go.
+    @State private var overHeading = false
+    @State private var overBody = false
+    private var targeted: Bool { overHeading || overBody }
+    /// There were places on the shelf until just now. Cleared a beat after
+    /// the last one leaves, so the shelf stays while its tile goes and
+    /// folds after: still set on the first frame without them, which a
+    /// flag raised on noticing they've gone wouldn't be.
+    @State private var hadPlaces = false
+    @State private var drag = ShelfDrag.shared
+    /// The folded part's tiles drawn: they go ahead of the fold, and come
+    /// in once the list has made room, so nothing slides over them.
+    @State private var tilesShown = true
+
     private var full: Bool { places.count > Self.shown }
+    private var empty: Bool { places.isEmpty }
+    private var showsShelf: Bool { isOpen && (!empty || hadPlaces) }
+    private var showsCandidates: Bool { empty && !hadPlaces && (emptyOpen || keeping != nil) }
+    private var expanded: Bool { showsShelf || showsCandidates }
+    private var motion: Animation? { reduceMotion ? nil : .snappy }
 
     private func toggle() {
         Haptics.tap()
-        if reduceMotion {
-            isOpen.toggle()
-        } else {
-            withAnimation(.snappy) { isOpen.toggle() }
+        guard expanded, !reduceMotion else {
+            withAnimation(motion) {
+                if empty { emptyOpen.toggle() } else { isOpen.toggle() }
+            }
+            return
+        }
+        // Folding: the tiles go first, then the list closes up.
+        withAnimation(.easeOut(duration: 0.1)) { tilesShown = false }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(0.08))
+            withAnimation(motion) {
+                if empty { emptyOpen = false } else { isOpen = false }
+            }
         }
     }
 
+    /// Two rows of the list, the heading and what it folds, so folding is
+    /// the list inserting and removing a row, which it animates cleanly,
+    /// rather than one row changing height, which it doesn't.
     var body: some View {
-        // The same gap under the heading as To Try leaves above its cards.
-        VStack(alignment: .leading, spacing: 18) {
-            heading
-            if isOpen {
-                shelf
-                    .transition(.opacity)
+        heading
+            .id(Self.row)
+            .shelfRow()
+            .overlay { sensor($overHeading) }
+            .onChange(of: empty) { _, now in
+                guard now else { hadPlaces = true; return }
+                Task { @MainActor in
+                    if !reduceMotion, isOpen {
+                        // Dragged down to To Try: the list puts it there only
+                        // once the drag's over, so the fold waits for that
+                        // and then for it to settle, not to land on top of it.
+                        for _ in 0..<40 where drag.tile != nil {
+                            try? await Task.sleep(for: .milliseconds(50))
+                        }
+                        try? await Task.sleep(for: .seconds(0.4))
+                    }
+                    guard empty else { return }
+                    withAnimation(motion) { hadPlaces = false }
+                }
             }
+            .onChange(of: targeted) { _, over in
+                if over { Haptics.selection() }
+            }
+            .onAppear {
+                hadPlaces = !empty
+                tilesShown = expanded
+            }
+            .onChange(of: isOpen) { _, open in savedOpen = open }
+            // Unfolding: the list makes room, then the tiles come in.
+            .onChange(of: expanded) { _, now in
+                guard now else { tilesShown = false; return }
+                guard !reduceMotion else { tilesShown = true; return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(0.15))
+                    withAnimation(.easeOut(duration: 0.2)) { tilesShown = true }
+                }
+            }
+            // Kept while folded: open it, so the landing is seen.
+            .onChange(of: undoBin.landed) { _, id in
+                guard let id, !isOpen, places.contains(where: { $0.id == id }) else { return }
+                withAnimation(motion) { isOpen = true }
+            }
+        if expanded {
+            ZStack(alignment: .topLeading) {
+                if showsShelf {
+                    shelf
+                        .transition(handoff == nil ? .opacity : .identity)
+                } else {
+                    candidateRow
+                        .transition(handoff == nil ? .opacity : .identity)
+                }
+                if let handoff {
+                    stand(in: handoff)
+                        .transition(.identity)
+                }
+            }
+            .opacity(tilesShown ? 1 : 0)
+            // The same gap under the heading as To Try leaves above its cards.
+            .padding(.top, 18)
+            .shelfRow()
+            .overlay { sensor($overBody) }
         }
-        // Kept while folded: open it, so the landing is seen.
-        .onChange(of: undoBin.landed) { _, id in
-            guard let id, !isOpen, places.contains(where: { $0.id == id }) else { return }
-            withAnimation(reduceMotion ? nil : .snappy) { isOpen = true }
+    }
+
+    /// Only while empty, over the whole of it: a place from To Try let go
+    /// here is kept. UIKit's, as the list's own drop handling would take it
+    /// first; in front, but touches go through to what's under it.
+    @ViewBuilder
+    private func sensor(_ over: Binding<Bool>) -> some View {
+        if empty, keep != nil {
+            DropSensor(over: over) { keepDropped($0) }
         }
+    }
+
+    /// Once the card has gone into the heading: the shelf opens on it, and
+    /// the list closes up behind, together.
+    private func keepDropped(_ id: UUID) {
+        guard let keep else { return }
+        emptyOpen = false
+        withAnimation(motion) { isOpen = true }
+        keep(id, nil)
+        UndoBin.shared.land(id)
     }
 
     /// The line folds the shelf, as Archive's does, chevron on the right.
@@ -60,13 +180,13 @@ struct RotationShelf: View {
         HStack(alignment: .firstTextBaseline, spacing: 18) {
             Button(action: toggle) {
                 // In line with the cards; the header adds its own 4.
-                SectionHeader(title: "In rotation", count: places.count)
+                SectionHeader(title: "In rotation", count: empty ? nil : places.count)
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityHint(isOpen ? "Collapse" : "Expand")
+            .accessibilityHint(expanded ? "Collapse" : "Expand")
 
-            if full && isOpen {
+            if full && isOpen && !empty {
                 Button {
                     Haptics.tap()
                     showAll()
@@ -87,7 +207,7 @@ struct RotationShelf: View {
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(AppBackground.secondaryInk)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    .rotationEffect(.degrees(expanded || targeted ? 90 : 0))
                     .padding(14)
                     .contentShape(.rect)
                     .padding(-14)
@@ -96,7 +216,18 @@ struct RotationShelf: View {
             // The title already folds it for VoiceOver.
             .accessibilityHidden(true)
         }
+        .padding(.vertical, 6)
+        .background {
+            // Lit while a place is held over the empty shelf.
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .fill(AppBackground.ink.opacity(targeted ? 0.1 : 0))
+                .strokeBorder(AppBackground.ink.opacity(targeted ? 0.45 : 0), lineWidth: 1.5)
+                .padding(.horizontal, 8)
+        }
+        .scaleEffect(targeted ? 1.02 : 1)
+        .padding(.vertical, -6)
         .padding(.horizontal, 20)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: targeted)
     }
 
     /// UIKit's collection view, for the system's own reordering: the same
@@ -109,6 +240,8 @@ struct RotationShelf: View {
             ForEach(shownPlaces) { TileSizer(item: $0) }
         }
         .hidden()
+        // Its last tile just gone: the room stays until the shelf folds.
+        .frame(minHeight: shownPlaces.isEmpty ? TileSize.height : nil)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay {
             ShelfCollection(
@@ -120,9 +253,250 @@ struct RotationShelf: View {
                 open: open,
                 showAll: showAll,
                 reorder: reorder,
-                keep: keep
+                keep: keep.map { keep in
+                    { id, before in
+                        // Folded before it was emptied: a place dropped in
+                        // keeps the shelf open to land on.
+                        isOpen = true
+                        keep(id, before)
+                    }
+                },
+                resolve: resolve
             )
         }
+    }
+
+    // MARK: Nothing kept yet
+
+    /// The places that could go on the shelf, dimmed, each with a + to
+    /// keep it. The one kept brightens and slides to the front as the rest
+    /// step back, then the shelf proper takes over from it.
+    private var candidateRow: some View {
+        let shown = keeping.map { id in candidates.filter { $0.id == id } } ?? candidates
+        return ZStack(alignment: .topLeading) {
+            ForEach(shown) { TileSizer(item: $0) }
+        }
+        .hidden()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .overlay {
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    ForEach(shown) { item in
+                        CandidateTile(
+                            item: item,
+                            kept: keeping == item.id,
+                            badgeGone: keeping == item.id && keptBadgeGone,
+                            open: { open(item) },
+                            keep: { keepCandidate(item) }
+                        )
+                        .frame(maxHeight: .infinity)
+                        .transition(.asymmetric(
+                            insertion: .opacity,
+                            removal: .opacity.combined(with: .scale(scale: 0.9))
+                        ))
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .scrollIndicators(.hidden)
+            .scrollClipDisabled()
+            .scrollPosition($candidateScroll)
+            .scrollDisabled(keeping != nil)
+        }
+    }
+
+    /// The kept place where the shelf's first tile will be: the picture
+    /// the shelf takes over from.
+    private func stand(in item: Item) -> some View {
+        RotationTile(item: item, open: {})
+            .frame(maxHeight: .infinity)
+            .padding(.leading, 20)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private func keepCandidate(_ item: Item) {
+        guard keeping == nil, let keep else { return }
+        Haptics.tap()
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.42)) {
+            keeping = item.id
+            candidateScroll.scrollTo(edge: .leading)
+        }
+        Task { @MainActor in
+            if !reduceMotion {
+                try? await Task.sleep(for: .seconds(0.42))
+                withAnimation(.easeOut(duration: 0.14)) { keptBadgeGone = true }
+                try? await Task.sleep(for: .seconds(0.14))
+            }
+            // Drawn in place first, so the row can go without a fade.
+            handoff = item
+            isOpen = true
+            try? await Task.sleep(for: .milliseconds(30))
+            keep(item.id, nil)
+            // Long enough for the shelf's first frame, short of its lift.
+            try? await Task.sleep(for: .seconds(0.2))
+            handoff = nil
+            keeping = nil
+            keptBadgeGone = false
+            emptyOpen = false
+        }
+    }
+}
+
+private extension View {
+    /// Edge to edge, nothing drawn behind: the shelf sets its own margins.
+    func shelfRow() -> some View {
+        listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(.init(top: 0, leading: 0, bottom: 0, trailing: 0))
+    }
+}
+
+/// A place offered to an empty shelf: its tile, dimmed and outlined in
+/// dashes, with a + in the corner to keep it. Tapping the rest opens it.
+private struct CandidateTile: View {
+    let item: Item
+    let kept: Bool
+    let badgeGone: Bool
+    let open: () -> Void
+    let keep: () -> Void
+
+    private var shape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+    }
+
+    var body: some View {
+        RotationTile(item: item, open: open)
+            .opacity(kept ? 1 : 0.5)
+            .overlay {
+                if !kept {
+                    shape
+                        .strokeBorder(AppBackground.ink.opacity(0.4), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+                        .transition(.opacity)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if !badgeGone {
+                    Button(action: keep) {
+                        Image(systemName: kept ? "checkmark" : "plus")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(AppBackground.base)
+                            .contentTransition(.symbolEffect(.replace))
+                            .frame(width: 26, height: 26)
+                            .background(AppBackground.ink, in: .circle)
+                            .scaleEffect(kept ? 1.12 : 1)
+                            // A full-size target round the small mark.
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(2)
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+            }
+            .contentShape(shape)
+            .onTapGesture {
+                Haptics.tap()
+                open()
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(item.title)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { open() }
+            .accessibilityActions {
+                Button("Keep in rotation", action: keep)
+            }
+    }
+}
+
+/// A patch that takes a place from To Try: says when one is over it, and
+/// keeps it if it's let go there.
+private struct DropSensor: UIViewRepresentable {
+    @Binding var over: Bool
+    let drop: (UUID) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = DragOnlyView()
+        view.backgroundColor = .clear
+        view.addInteraction(UIDropInteraction(delegate: context.coordinator))
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.sensor = self
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIDropInteractionDelegate {
+        var sensor: DropSensor?
+
+        func dropInteraction(_ interaction: UIDropInteraction, canHandle session: UIDropSession) -> Bool {
+            ShelfDrag.shared.id != nil
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {
+            UIDropProposal(operation: session.allowsMoveOperation ? .move : .copy)
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnter session: UIDropSession) {
+            sensor?.over = true
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: UIDropSession) {
+            sensor?.over = false
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: UIDropSession) {
+            sensor?.over = false
+            // In case there was no drop animation to wait for.
+            land()
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
+            dropped = ShelfDrag.shared.id
+            ShelfDrag.shared.id = nil
+            sensor?.over = false
+            // As the card reaches the heading: the system's own end comes a
+            // good while after it's gone.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.land() }
+        }
+
+        func dropInteraction(_ interaction: UIDropInteraction, item: UIDragItem,
+                             willAnimateDropWith animator: any UIDragAnimating) {
+            animator.addCompletion { _ in self.land() }
+        }
+
+        /// The place let go here, kept once it's out of the way: the list
+        /// can't move under a drag still settling.
+        private var dropped: UUID?
+
+        private func land() {
+            guard let id = dropped else { return }
+            dropped = nil
+            sensor?.drop(id)
+        }
+
+        /// Into the heading, as into a folder: small and gone by the title.
+        func dropInteraction(_ interaction: UIDropInteraction, previewForDropping item: UIDragItem,
+                             withDefault defaultPreview: UITargetedPreview) -> UITargetedPreview? {
+            guard let view = interaction.view else { return nil }
+            let target = UIPreviewTarget(
+                container: view,
+                center: CGPoint(x: 72, y: 16),
+                transform: CGAffineTransform(scaleX: 0.2, y: 0.2)
+            )
+            return defaultPreview.retargetedPreview(with: target)
+        }
+    }
+}
+
+/// Found by a drag looking for somewhere to drop, but not by a finger.
+private final class DragOnlyView: UIView {
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if let event, event.type == .touches || event.type == .hover { return nil }
+        return super.hitTest(point, with: event)
     }
 }
 
@@ -132,6 +506,8 @@ struct RotationShelf: View {
 final class ShelfDrag {
     static let shared = ShelfDrag()
     var id: UUID?
+    /// A tile lifted off the shelf, which To Try can take back.
+    var tile: UUID?
 
     /// The drag's payload, which clears `id` when the system lets go of
     /// it: dropped, cancelled, or let go anywhere.
@@ -139,7 +515,9 @@ final class ShelfDrag {
         self.id = id
         let token = DragToken(object: id.uuidString as NSString)
         token.onEnd = { [weak self] in
-            DispatchQueue.main.async { if self?.id == id { self?.id = nil } }
+            DispatchQueue.main.async {
+                if self?.id == id { self?.id = nil }
+            }
         }
         return token
     }
@@ -393,6 +771,8 @@ private struct ShelfCollection: UIViewRepresentable {
     let showAll: () -> Void
     let reorder: ((UUID, UUID) -> Void)?
     let keep: ((UUID, UUID?) -> Void)?
+    let resolve: ((UUID) -> Item?)?
+    /// Whether a place from To Try is over the shelf, for the empty slot.
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -437,6 +817,8 @@ private struct ShelfCollection: UIViewRepresentable {
         private var tileWidth: CGFloat = 0
         private var landed: UUID?
         private var total = 0
+        /// Changes that came in mid-drag, applied once it's over.
+        private var pending = false
 
         func attach(_ view: UICollectionView, to shelf: ShelfCollection) {
             self.view = view
@@ -446,6 +828,7 @@ private struct ShelfCollection: UIViewRepresentable {
 
             let place = UICollectionView.CellRegistration<UICollectionViewCell, UUID> { [unowned self] cell, _, id in
                 cell.backgroundConfiguration = .clear()
+                cell.contentView.alpha = 1
                 guard let item = byID[id] else { return }
                 cell.contentConfiguration = UIHostingConfiguration { tile(for: item) }.margins(.all, 0)
             }
@@ -474,14 +857,28 @@ private struct ShelfCollection: UIViewRepresentable {
                 view.collectionViewLayout.invalidateLayout()
             }
 
+            // A drag or drop under way owns the order until it lands; what
+            // changed meanwhile is caught up on when it's over.
+            guard !view.hasActiveDrag, !view.hasActiveDrop else {
+                pending = true
+                // Taken back to To Try: gone from here now, not once the
+                // system's done with the drag, which is a good while after;
+                // the shelf closes up then.
+                let gone = Set(ids).subtracting(shelf.places.map(\.id))
+                for id in gone {
+                    guard let path = dataSource.indexPath(for: .place(id)),
+                          let cell = view.cellForItem(at: path) else { continue }
+                    UIView.animate(withDuration: 0.2) { cell.contentView.alpha = 0 }
+                }
+                return
+            }
+            pending = false
+
             let next = shelf.places.map(\.id)
             let landedChanged = landed != shelf.landed
             let totalChanged = total != shelf.total
             landed = shelf.landed
             total = shelf.total
-
-            // A drag or drop under way owns the order until it lands.
-            guard !view.hasActiveDrag, !view.hasActiveDrop else { return }
 
             var snapshot = NSDiffableDataSourceSnapshot<Int, Cell>()
             snapshot.appendSections([0])
@@ -509,6 +906,14 @@ private struct ShelfCollection: UIViewRepresentable {
             // Just kept: newest first, so bring the shelf back to show it.
             if landedChanged, let id = shelf.landed, let index = ids.firstIndex(of: id) {
                 reveal(index, in: view)
+            }
+        }
+
+        private func catchUp() {
+            // The session is still winding down when it says it's ended.
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.pending, let shelf = self.shelf else { return }
+                self.update(to: shelf)
             }
         }
 
@@ -571,9 +976,15 @@ private struct ShelfCollection: UIViewRepresentable {
         func collectionView(_ view: UICollectionView, itemsForBeginning session: UIDragSession, at indexPath: IndexPath) -> [UIDragItem] {
             guard shelf.reorder != nil, case .place(let id)? = dataSource.itemIdentifier(for: indexPath) else { return [] }
             session.localContext = Self.shelfDrag
+            ShelfDrag.shared.tile = id
             let item = UIDragItem(itemProvider: NSItemProvider(object: id.uuidString as NSString))
             item.localObject = id
             return [item]
+        }
+
+        func collectionView(_ view: UICollectionView, dragSessionDidEnd session: UIDragSession) {
+            ShelfDrag.shared.tile = nil
+            catchUp()
         }
 
         func collectionView(_ view: UICollectionView, dragSessionIsRestrictedToDraggingApplication session: UIDragSession) -> Bool {
@@ -607,6 +1018,10 @@ private struct ShelfCollection: UIViewRepresentable {
             fromShelf(session) || (ShelfDrag.shared.id != nil && shelf.keep != nil)
         }
 
+        func collectionView(_ view: UICollectionView, dropSessionDidEnd session: UIDropSession) {
+            catchUp()
+        }
+
         func collectionView(_ view: UICollectionView, dropSessionDidUpdate session: UIDropSession,
                             withDestinationIndexPath destination: IndexPath?) -> UICollectionViewDropProposal {
             if fromShelf(session) {
@@ -616,8 +1031,9 @@ private struct ShelfCollection: UIViewRepresentable {
                 return UICollectionViewDropProposal(operation: .forbidden)
             }
             // Sorted by distance there's no place to choose: it just goes in.
+            // A move, so the card carries no + badge: it leaves To Try.
             return UICollectionViewDropProposal(
-                operation: .copy,
+                operation: session.allowsMoveOperation ? .move : .copy,
                 intent: shelf.reorder == nil ? .unspecified : .insertAtDestinationIndexPath
             )
         }
@@ -655,9 +1071,26 @@ private struct ShelfCollection: UIViewRepresentable {
             // on, or after the last.
             guard let id = ShelfDrag.shared.id, let keep = shelf.keep else { return }
             ShelfDrag.shared.id = nil
-            if destination < ids.count {
-                keep(id, ids[destination])
-            } else if let last = ids.last {
+            let before = destination < ids.count ? ids[destination] : nil
+            let last = ids.last
+            // Its tile goes in now, where the gap opened, and the card
+            // settles into it: the system draws the card becoming the tile.
+            if let item = shelf.resolve?(id), byID[id] == nil, let drop = coordinator.items.first {
+                byID[id] = item
+                var snapshot = dataSource.snapshot()
+                if let before {
+                    snapshot.insertItems([.place(id)], beforeItem: .place(before))
+                } else {
+                    snapshot.appendItems([.place(id)], toSection: 0)
+                }
+                ids.insert(id, at: destination)
+                dataSource.apply(snapshot, animatingDifferences: true)
+                coordinator.drop(drop.dragItem, toItemAt: IndexPath(item: destination, section: 0))
+                pending = true
+            }
+            if let before {
+                keep(id, before)
+            } else if let last {
                 keep(id, last)
                 shelf.reorder?(id, last)
             } else {
