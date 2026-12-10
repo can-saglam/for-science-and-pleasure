@@ -18,6 +18,18 @@ struct MapCrop: View {
     @Environment(\.displayScale) private var scale
     @State private var shot: MapStill.Shot?
 
+    init(lat: Double, lng: Double, size: CGSize, dark: Bool, pin: Color) {
+        self.lat = lat
+        self.lng = lng
+        self.size = size
+        self.dark = dark
+        self.pin = pin
+        // Already drawn: there from the first frame, so a tile drawn afresh
+        // for the same place (the shelf taking over from the row it was
+        // kept in) doesn't fade its map in all over again.
+        _shot = State(initialValue: MapStill.cached(Self.request(lat: lat, lng: lng, size: size, dark: dark)))
+    }
+
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let shot {
@@ -46,6 +58,10 @@ struct MapCrop: View {
     // About four streets across; the centre dropped so the spot sits high
     // in the tile.
     private var request: MapStill.Request {
+        Self.request(lat: lat, lng: lng, size: size, dark: dark)
+    }
+
+    private static func request(lat: Double, lng: Double, size: CGSize, dark: Bool) -> MapStill.Request {
         MapStill.Request(lat: lat, lng: lng, size: size, across: 0.006, raise: 0.17, dark: dark)
     }
 }
@@ -168,6 +184,12 @@ enum MapStill {
     private final class Box {
         let shot: Shot
         init(_ shot: Shot) { self.shot = shot }
+    }
+
+    /// The still if it's been drawn already, without waiting.
+    @MainActor
+    static func cached(_ request: Request) -> Shot? {
+        cache.object(forKey: request.key)?.shot
     }
 
     @MainActor
