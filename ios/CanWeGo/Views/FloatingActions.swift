@@ -44,13 +44,18 @@ struct FloatingActions<Content: View>: View {
             RadialGradient(
                 colors: [AppBackground.sheet.opacity(0.92), AppBackground.sheet.opacity(0)],
                 center: .bottomTrailing,
-                startRadius: 40,
-                endRadius: 220
+                startRadius: 40 + Self.fadeBelow,
+                endRadius: 220 + Self.fadeBelow
             )
             // Taller than the row, so it fades out fully above the
             // buttons rather than stopping at a hard edge.
-            .frame(width: 220, height: 220)
+            .frame(width: 220 + Self.fadeBelow, height: 220 + Self.fadeBelow)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+            // And on past the row's foot, which the buttons hang below: a
+            // half-height drawer floats clear of the screen's edge, with
+            // no safe area under it to reach into, and the drawer's own
+            // edge cuts it off instead.
+            .padding(.bottom, -Self.fadeBelow)
             .ignoresSafeArea()
             .allowsHitTesting(false)
             .opacity(fadeHidden ? 0 : 1)
@@ -66,6 +71,9 @@ extension EnvironmentValues {
 }
 
 extension FloatingActions {
+    /// How far the corner's fade runs on below the row.
+    private static var fadeBelow: CGFloat { 48 }
+
     /// Level with the side bar's Add button when there's one to match,
     /// bottom edges together.
     private var bottomPadding: CGFloat {
