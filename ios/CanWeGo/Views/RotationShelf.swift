@@ -19,6 +19,10 @@ struct RotationShelf: View {
     /// Finds a place dropped on the shelf, so its tile is drawn as the card
     /// lands rather than once the list has caught up.
     var resolve: ((UUID) -> Item?)?
+    /// How many are in To Try, the list a tile can be dragged back down to.
+    var toTry = 0
+    /// Out of rotation, into To Try at this place in it.
+    var takeBack: ((Int) -> Void)?
 
     static let shown = 10
     /// The shelf's row in the list, for scrolling a landing into view.
@@ -33,6 +37,7 @@ struct RotationShelf: View {
     @State private var isOpen = UserDefaults.standard.object(forKey: "rotationShelfOpen") as? Bool ?? true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.displayScale) private var displayScale
 
     /// Nothing kept: the shelf waits folded, whatever `isOpen` says, and
     /// opens on the places that could go on it.
@@ -59,6 +64,9 @@ struct RotationShelf: View {
     /// The folded part's tiles drawn: they go ahead of the fold, and come
     /// in once the list has made room, so nothing slides over them.
     @State private var tilesShown = true
+    /// A place let go over the empty shelf, in flight to where its tile
+    /// goes: the tile stays hidden under it until it's there.
+    @State private var arriving: UUID?
 
     private var full: Bool { places.count > Self.shown }
     private var empty: Bool { places.isEmpty }
@@ -92,18 +100,15 @@ struct RotationShelf: View {
         heading
             .id(Self.row)
             .shelfRow()
-            .overlay { sensor($overHeading) }
+            .overlay { sensor($overHeading, below: true) }
             .onChange(of: empty) { _, now in
                 guard now else { hadPlaces = true; return }
                 Task { @MainActor in
-                    if !reduceMotion, isOpen {
-                        // Dragged down to To Try: the list puts it there only
-                        // once the drag's over, so the fold waits for that
-                        // and then for it to settle, not to land on top of it.
-                        for _ in 0..<40 where drag.tile != nil {
-                            try? await Task.sleep(for: .milliseconds(50))
-                        }
-                        try? await Task.sleep(for: .seconds(0.4))
+                    // Dragged down to To Try, it's on its way to where its card
+                    // will be once the shelf has folded: they go together.
+                    // Otherwise the tile goes, then the room it took.
+                    if !reduceMotion, isOpen, !drag.returning {
+                        try? await Task.sleep(for: .seconds(0.25))
                     }
                     guard empty else { return }
                     withAnimation(motion) { hadPlaces = false }
@@ -120,6 +125,7 @@ struct RotationShelf: View {
             // Unfolding: the list makes room, then the tiles come in.
             .onChange(of: expanded) { _, now in
                 guard now else { tilesShown = false; return }
+                guard arriving == nil else { return }
                 guard !reduceMotion else { tilesShown = true; return }
                 Task { @MainActor in
                     try? await Task.sleep(for: .seconds(0.15))
@@ -148,29 +154,99 @@ struct RotationShelf: View {
             .opacity(tilesShown ? 1 : 0)
             // The same gap under the heading as To Try leaves above its cards.
             .padding(.top, 18)
+            .background { listHook }
             .shelfRow()
-            .overlay { sensor($overBody) }
+            .overlay { sensor($overBody, below: false) }
         }
+    }
+
+    /// Tiles dragged down to To Try go through this: see `ListDropHook`.
+    @ViewBuilder
+    private var listHook: some View {
+        if let takeBack, !empty {
+            ListDropHook(
+                toTry: toTry,
+                last: places.count == 1,
+                resolve: { id in places.first { $0.id == id } },
+                cardSize: cardSize,
+                takeBack: takeBack
+            )
+        }
+    }
+
+    /// The To Try card a tile becomes on its way back down: how big, so
+    /// it goes to the card's middle.
+    @MainActor
+    private func cardSize(_ item: Item, width: CGFloat) -> CGSize? {
+        let host = UIHostingController(rootView: ItemCard(item: item).environment(\.dynamicTypeSize, typeSize))
+        let size = host.sizeThatFits(in: CGSize(width: width, height: .greatestFiniteMagnitude))
+        return size.height > 0 ? size : nil
     }
 
     /// Only while empty, over the whole of it: a place from To Try let go
     /// here is kept. UIKit's, as the list's own drop handling would take it
     /// first; in front, but touches go through to what's under it.
     @ViewBuilder
-    private func sensor(_ over: Binding<Bool>) -> some View {
+    private func sensor(_ over: Binding<Bool>, below: Bool) -> some View {
         if empty, keep != nil {
-            DropSensor(over: over) { keepDropped($0) }
+            DropSensor(
+                over: over,
+                below: below,
+                warm: warm,
+                tile: tileImage,
+                drop: keepDropped,
+                settled: settled
+            )
         }
     }
 
-    /// Once the card has gone into the heading: the shelf opens on it, and
-    /// the list closes up behind, together.
+    /// As it's let go: the list makes room under the heading while the
+    /// card flies there and turns into the tile.
     private func keepDropped(_ id: UUID) {
         guard let keep else { return }
+        if !reduceMotion { arriving = id }
         emptyOpen = false
         withAnimation(motion) { isOpen = true }
         keep(id, nil)
+        if reduceMotion { UndoBin.shared.land(id) }
+    }
+
+    /// The card's there: the tile takes over from it where it stopped.
+    private func settled() {
+        guard let id = arriving else { return }
+        arriving = nil
+        tilesShown = true
         UndoBin.shared.land(id)
+    }
+
+    /// The place held over the empty shelf: its photo or map, ready for
+    /// the tile that's drawn as it's let go.
+    private func warm(_ id: UUID) {
+        guard let item = resolve?(id) else { return }
+        if let url = item.imageUrl.flatMap(URL.init(string:)) {
+            ImageStore.prewarm([url])
+        } else if let lat = item.lat, let lng = item.lng {
+            MapCrop.warm(
+                lat: lat, lng: lng,
+                size: CGSize(width: TileSize.width(typeSize), height: TileSize.height),
+                dark: !AppBackground.theme.isLight,
+                scale: displayScale
+            )
+        }
+    }
+
+    /// The tile the card turns into on its way to the shelf.
+    @MainActor
+    private func tileImage(_ id: UUID) -> UIImage? {
+        guard let item = resolve?(id) else { return nil }
+        let renderer = ImageRenderer(
+            content: RotationTile(item: item, open: {})
+                .environment(\.dynamicTypeSize, typeSize)
+        )
+        renderer.proposedSize = ProposedViewSize(width: TileSize.width(typeSize), height: nil)
+        renderer.scale = displayScale
+        renderer.isOpaque = false
+        return renderer.uiImage
     }
 
     /// The line folds the shelf, as Archive's does, chevron on the right.
@@ -413,7 +489,14 @@ private struct CandidateTile: View {
 /// keeps it if it's let go there.
 private struct DropSensor: UIViewRepresentable {
     @Binding var over: Bool
+    /// Over the heading, with the tile's place under it; else over the
+    /// folded part, the tile's place inside it.
+    let below: Bool
+    let warm: (UUID) -> Void
+    let tile: (UUID) -> UIImage?
     let drop: (UUID) -> Void
+    /// The card's flight is over.
+    let settled: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -442,6 +525,7 @@ private struct DropSensor: UIViewRepresentable {
 
         func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnter session: UIDropSession) {
             sensor?.over = true
+            if let id = ShelfDrag.shared.id { sensor?.warm(id) }
         }
 
         func dropInteraction(_ interaction: UIDropInteraction, sessionDidExit session: UIDropSession) {
@@ -450,45 +534,275 @@ private struct DropSensor: UIViewRepresentable {
 
         func dropInteraction(_ interaction: UIDropInteraction, sessionDidEnd session: UIDropSession) {
             sensor?.over = false
-            // In case there was no drop animation to wait for.
-            land()
+            // In case nothing flew.
+            if flight == nil { settle() }
         }
 
         func dropInteraction(_ interaction: UIDropInteraction, performDrop session: UIDropSession) {
-            dropped = ShelfDrag.shared.id
+            guard let id = ShelfDrag.shared.id else { return }
+            dropped = id
             ShelfDrag.shared.id = nil
             sensor?.over = false
-            // As the card reaches the heading: the system's own end comes a
-            // good while after it's gone.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.land() }
+            if let view = interaction.view, let window = view.window, let sensor,
+               !UIAccessibility.isReduceMotionEnabled, let image = sensor.tile(id) {
+                // In line with the cards, under the same gap as To Try's.
+                let top: CGFloat = (sensor.below ? view.bounds.maxY : 0) + 18
+                let spot = view.convert(
+                    CGPoint(x: 20 + image.size.width / 2, y: top + image.size.height / 2),
+                    to: window
+                )
+                fly(image, from: session.location(in: window), to: spot, in: window)
+            }
+            // Keeping it takes this patch away, as the shelf's no longer
+            // empty: after the system's done asking it about the drop.
+            let drop = sensor?.drop
+            DispatchQueue.main.async { drop?(id) }
         }
 
-        func dropInteraction(_ interaction: UIDropInteraction, item: UIDragItem,
-                             willAnimateDropWith animator: any UIDragAnimating) {
-            animator.addCompletion { _ in self.land() }
-        }
-
-        /// The place let go here, kept once it's out of the way: the list
-        /// can't move under a drag still settling.
+        /// The place let go here, until its tile has taken over.
         private var dropped: UUID?
+        /// The tile on its way, over everything, while the list makes room
+        /// under it.
+        private var flight: UIView?
 
-        private func land() {
-            guard let id = dropped else { return }
+        /// The card fades where it was let go (the system's own drop) as its
+        /// tile grows out of it and goes to its place on the shelf.
+        private func fly(_ image: UIImage, from start: CGPoint, to end: CGPoint, in window: UIWindow) {
+            let tile = UIImageView(image: image)
+            tile.bounds = CGRect(origin: .zero, size: image.size)
+            tile.center = start
+            tile.alpha = 0
+            tile.transform = CGAffineTransform(scaleX: 0.55, y: 0.55)
+            tile.layer.shadowColor = UIColor.black.cgColor
+            tile.layer.shadowOpacity = 0.3
+            tile.layer.shadowRadius = 14
+            tile.layer.shadowOffset = CGSize(width: 0, height: 8)
+            tile.layer.shadowPath = UIBezierPath(roundedRect: tile.bounds, cornerRadius: Radius.card).cgPath
+            window.addSubview(tile)
+            flight = tile
+
+            UIView.animate(withDuration: 0.12) { tile.alpha = 1 }
+            UIView.animate(withDuration: 0.5, delay: 0, usingSpringWithDamping: 0.86,
+                           initialSpringVelocity: 0, options: [.allowUserInteraction]) {
+                tile.center = end
+                tile.transform = .identity
+            } completion: { _ in
+                self.settle()
+                // A frame for the shelf to draw its tile under this one.
+                DispatchQueue.main.async {
+                    tile.removeFromSuperview()
+                    if self.flight === tile { self.flight = nil }
+                }
+            }
+            let shadow = CABasicAnimation(keyPath: "shadowOpacity")
+            shadow.fromValue = 0.3
+            shadow.toValue = 0
+            shadow.duration = 0.5
+            tile.layer.add(shadow, forKey: "settle")
+            tile.layer.shadowOpacity = 0
+        }
+
+        private func settle() {
+            guard dropped != nil else { return }
             dropped = nil
-            sensor?.drop(id)
+            sensor?.settled()
+        }
+    }
+}
+
+/// The places list's drop handling, for tiles off the shelf. The list
+/// would take one as a copy, with the + badge that says so, and only
+/// where it already has cards; this takes it as the move it is, anywhere
+/// under the shelf, and lands it as the card it becomes. Everything else
+/// still goes to the list: it stands in front of the list's own delegate
+/// and passes on what isn't a tile.
+private struct ListDropHook: UIViewRepresentable {
+    let toTry: Int
+    /// The shelf's last tile: taking it folds the shelf.
+    let last: Bool
+    let resolve: (UUID) -> Item?
+    let cardSize: (Item, CGFloat) -> CGSize?
+    let takeBack: (Int) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> HookView {
+        let view = HookView()
+        view.isUserInteractionEnabled = false
+        view.coordinator = context.coordinator
+        return view
+    }
+
+    func updateUIView(_ view: HookView, context: Context) {
+        context.coordinator.hook = self
+        context.coordinator.install(from: view)
+    }
+
+    static func dismantleUIView(_ view: HookView, coordinator: Coordinator) {
+        coordinator.uninstall()
+    }
+
+    final class HookView: UIView {
+        weak var coordinator: Coordinator?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            coordinator?.install(from: self)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UICollectionViewDropDelegate {
+        var hook: ListDropHook?
+        private weak var list: UICollectionView?
+        /// The list's own, which everything but a tile goes on to. Kept
+        /// here as well as by the list, which holds its delegate weakly.
+        private var original: (any UICollectionViewDropDelegate)?
+        /// The shelf's row, whose foot is where To Try begins.
+        private weak var row: UIView?
+        /// Where in To Try the tile would go if let go now.
+        private var index = 0
+
+        func install(from view: UIView) {
+            row = view
+            var next = view.superview
+            while let candidate = next, !(candidate is UICollectionView) { next = candidate.superview }
+            guard let found = next as? UICollectionView else { return }
+            if found.dropDelegate !== self {
+                original = found.dropDelegate
+                found.dropDelegate = self
+            }
+            list = found
         }
 
-        /// Into the heading, as into a folder: small and gone by the title.
-        func dropInteraction(_ interaction: UIDropInteraction, previewForDropping item: UIDragItem,
-                             withDefault defaultPreview: UITargetedPreview) -> UITargetedPreview? {
-            guard let view = interaction.view else { return nil }
-            let target = UIPreviewTarget(
-                container: view,
-                center: CGPoint(x: 72, y: 16),
-                transform: CGAffineTransform(scaleX: 0.2, y: 0.2)
-            )
-            return defaultPreview.retargetedPreview(with: target)
+        func uninstall() {
+            if let list, list.dropDelegate === self { list.dropDelegate = original }
         }
+
+        // Anything not a tile: the list's.
+        override func responds(to selector: Selector!) -> Bool {
+            super.responds(to: selector) || (original?.responds(to: selector) ?? false)
+        }
+
+        override func forwardingTarget(for selector: Selector!) -> Any? {
+            original
+        }
+
+        private var tile: UUID? { ShelfDrag.shared.tile }
+
+        /// The shelf's row, as the list counts its rows, and its foot.
+        private func shelf(in view: UICollectionView) -> (path: IndexPath?, foot: CGFloat)? {
+            guard let row else { return nil }
+            var cell: UIView? = row
+            while let next = cell, !(next is UICollectionViewCell) { cell = next.superview }
+            let path = (cell as? UICollectionViewCell).flatMap { view.indexPath(for: $0) }
+            return (path, row.convert(row.bounds, to: view).maxY)
+        }
+
+        /// To Try's cards, as the list counts its rows: just after its
+        /// heading, which is just after the shelf.
+        private func cards(in view: UICollectionView) -> Range<Int>? {
+            guard let hook, let path = shelf(in: view)?.path else { return nil }
+            let first = path.item + 2
+            return first..<(first + hook.toTry)
+        }
+
+        func collectionView(_ view: UICollectionView, canHandle session: UIDropSession) -> Bool {
+            if tile != nil { return true }
+            return original?.collectionView?(view, canHandle: session) ?? true
+        }
+
+        func collectionView(_ view: UICollectionView, dropSessionDidEnter session: UIDropSession) {
+            guard tile == nil else { return }
+            original?.collectionView?(view, dropSessionDidEnter: session)
+        }
+
+        func collectionView(_ view: UICollectionView, dropSessionDidExit session: UIDropSession) {
+            guard tile == nil else { return }
+            original?.collectionView?(view, dropSessionDidExit: session)
+        }
+
+        func collectionView(_ view: UICollectionView, dropSessionDidEnd session: UIDropSession) {
+            guard tile == nil else { return }
+            original?.collectionView?(view, dropSessionDidEnd: session)
+        }
+
+        func collectionView(_ view: UICollectionView, dropSessionDidUpdate session: UIDropSession,
+                            withDestinationIndexPath destination: IndexPath?) -> UICollectionViewDropProposal {
+            guard tile != nil else {
+                return original?.collectionView?(view, dropSessionDidUpdate: session, withDestinationIndexPath: destination)
+                    ?? UICollectionViewDropProposal(operation: .cancel)
+            }
+            // Over the shelf's own row, it's the shelf's to move.
+            guard let shelf = shelf(in: view), session.location(in: view).y > shelf.foot else {
+                return UICollectionViewDropProposal(operation: .cancel)
+            }
+            // Among To Try's cards: a gap opens where it would go. Past
+            // them, or with none, it goes in at the end.
+            if let cards = cards(in: view), !cards.isEmpty, let destination,
+               destination.section == shelf.path?.section, (cards.lowerBound...cards.upperBound).contains(destination.item) {
+                index = destination.item - cards.lowerBound
+                return UICollectionViewDropProposal(operation: .move, intent: .insertAtDestinationIndexPath)
+            }
+            index = hook?.toTry ?? 0
+            return UICollectionViewDropProposal(operation: .move, intent: .unspecified)
+        }
+
+        func collectionView(_ view: UICollectionView, performDropWith coordinator: UICollectionViewDropCoordinator) {
+            guard let id = tile else {
+                original?.collectionView(view, performDropWith: coordinator)
+                return
+            }
+            guard let hook, let drop = coordinator.items.first else { return }
+            let item = hook.resolve(id)
+            let at = index
+            // The last on the shelf: it folds as the card goes, so the card
+            // goes to where it'll be once it has.
+            let folding = hook.last ? (row?.bounds.height ?? 0) : 0
+            if let item, !item.isDone, !UIAccessibility.isReduceMotionEnabled,
+               let size = hook.cardSize(item, view.bounds.width - 40),
+               let center = landing(for: size, at: at, in: view) {
+                // Into where its card will be, shrinking away as the list
+                // fades the card in there. The system's drawing of it stays
+                // up a good while after it's done, so it goes all the way.
+                coordinator.drop(drop.dragItem, to: UIDragPreviewTarget(
+                    container: view,
+                    center: CGPoint(x: center.x, y: center.y - folding),
+                    transform: CGAffineTransform(scaleX: 0.02, y: 0.02)
+                ))
+            } else {
+                // Off to Archive, which is further down: it goes where it's
+                // let go, all the way down for the same reason.
+                coordinator.drop(drop.dragItem, to: UIDragPreviewTarget(
+                    container: view,
+                    center: coordinator.session.location(in: view),
+                    transform: CGAffineTransform(scaleX: 0.02, y: 0.02)
+                ))
+            }
+            // Until the shelf has heard its last tile's gone.
+            ShelfDrag.shared.returning = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { ShelfDrag.shared.returning = false }
+            hook.takeBack(at)
+        }
+
+        /// Where the card's middle will be once the list has it: in the gap
+        /// that opened for it, after To Try's last card, or under its new
+        /// heading if it's the first.
+        private func landing(for size: CGSize, at index: Int, in view: UICollectionView) -> CGPoint? {
+            guard let shelf = shelf(in: view) else { return nil }
+            let top: CGFloat
+            if let cards = cards(in: view), !cards.isEmpty, let section = shelf.path?.section {
+                let above = IndexPath(item: cards.lowerBound + index - 1, section: section)
+                guard let frame = view.layoutAttributesForItem(at: above)?.frame else { return nil }
+                top = frame.maxY
+            } else {
+                top = shelf.foot + Self.heading
+            }
+            // Each card's row has 5 above and below it.
+            return CGPoint(x: view.bounds.midX, y: top + 5 + size.height / 2)
+        }
+
+        /// To Try's heading row, when it comes in with the card.
+        private static let heading: CGFloat = 54
     }
 }
 
@@ -508,6 +822,8 @@ final class ShelfDrag {
     var id: UUID?
     /// A tile lifted off the shelf, which To Try can take back.
     var tile: UUID?
+    /// A tile just let go in To Try, on its way to its card's place there.
+    var returning = false
 
     /// The drag's payload, which clears `id` when the system lets go of
     /// it: dropped, cancelled, or let go anywhere.

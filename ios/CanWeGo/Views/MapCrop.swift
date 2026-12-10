@@ -61,6 +61,15 @@ struct MapCrop: View {
         Self.request(lat: lat, lng: lng, size: size, dark: dark)
     }
 
+    /// Drawn ahead, so a tile made for this place has its map from the
+    /// first frame.
+    @MainActor
+    static func warm(lat: Double, lng: Double, size: CGSize, dark: Bool, scale: CGFloat) {
+        let request = request(lat: lat, lng: lng, size: size, dark: dark)
+        guard MapStill.cached(request) == nil else { return }
+        Task { _ = await MapStill.shot(request, scale: scale) }
+    }
+
     private static func request(lat: Double, lng: Double, size: CGSize, dark: Bool) -> MapStill.Request {
         MapStill.Request(lat: lat, lng: lng, size: size, across: 0.006, raise: 0.17, dark: dark)
     }

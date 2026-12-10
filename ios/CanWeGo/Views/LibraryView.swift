@@ -2,7 +2,6 @@ import CoreLocation
 import SwiftData
 import SwiftUI
 import TipKit
-import UniformTypeIdentifiers
 
 /// Map-or-list, shared by the Events and Places tabs: switch to the map on
 /// one and the other stays on the map, so geographic browsing carries
@@ -1232,7 +1231,9 @@ struct LibraryView: View {
                 reorder: nearMe ? nil : { moveInRotation($0, to: $1) },
                 keep: { keepDropped($0, at: nearMe ? nil : $1) },
                 candidates: rotationCandidates,
-                resolve: { id in library.first { $0.id == id } }
+                resolve: { id in library.first { $0.id == id } },
+                toTry: visible.count,
+                takeBack: { takeBack(at: $0) }
             )
             if !visible.isEmpty {
                 SectionHeader(title: "To try", count: visible.count)
@@ -1356,8 +1357,6 @@ struct LibraryView: View {
             ItemCardRow(item: item) { selected = item }
         }
         .onMove(perform: canReorder ? move : nil)
-        // A tile off the shelf can come back down into the list.
-        .onInsert(of: [.plainText]) { index, _ in takeBack(at: index) }
     }
 
     // MARK: - Empty states
