@@ -275,7 +275,7 @@ struct PickChip: View {
     /// Wider and taller than the shelf's tiles: the description needs the
     /// room, and the photo keeps its top half. Two fit across an iPhone,
     /// the second running off the edge.
-    static let tileHeight: CGFloat = 264
+    static let tileHeight: CGFloat = 236
     static func tileWidth(_ type: DynamicTypeSize) -> CGFloat { type.isAccessibilitySize ? 256 : 192 }
 
     /// The shelf's poster, in colour: the photo fills the tile and melts
@@ -294,13 +294,15 @@ struct PickChip: View {
                     .lineLimit(1)
             }
             // What it's like, as the wide chips used to say: four lines at
-            // most, the same four on every tile so the row lines up.
-            Text(about ?? "")
-                .font(.caption)
-                .foregroundStyle(AppBackground.ink.opacity(0.85))
-                .lineLimit(4, reservesSpace: true)
-                .multilineTextAlignment(.leading)
-                .padding(.top, 3)
+            // most, sitting on the tile's foot like the name above it.
+            if let about, !about.isEmpty {
+                Text(about)
+                    .font(.caption)
+                    .foregroundStyle(AppBackground.ink.opacity(0.85))
+                    .lineLimit(4)
+                    .multilineTextAlignment(.leading)
+                    .padding(.top, 3)
+            }
         }
         // A soft glow in the tint behind the words, which the light wash
         // alone can't keep readable on a bright photo.
